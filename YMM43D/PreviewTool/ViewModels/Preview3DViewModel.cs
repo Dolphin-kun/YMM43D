@@ -393,6 +393,7 @@ namespace YMM43D.PreviewTool.ViewModels
 
             hiddenOn = null;
             shownHidden = -1;
+            WeightBridge.Detach(sidebar);
         }
 
         public bool IsXRay
@@ -778,6 +779,7 @@ namespace YMM43D.PreviewTool.ViewModels
             disposer.RemoveAndDispose(ref d3dHost);
             disposer.RemoveAndDispose(ref sourceAndDevices);
             D3DHost = null;
+            ReleaseHidden();
 
             toolInfo = info;
             timeline = info.Timeline;
@@ -1098,6 +1100,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 Cursor = cursor,
                 Overlay = isEditingMesh ? BuildOverlay() : null,
                 MeshRevision = meshRevision,
+                WeightBone = isEditingMesh && sidebar.ShowsWeights ? sidebar.BoneIndex : -1,
                 CutEdge = isEditingMesh && Mode is GizmoMode.LoopCut ? cutEdge : -1,
                 ShowsInflateHandle = isEditingMesh && Mode is GizmoMode.Inflate,
                 Mode = Mode,
@@ -1745,6 +1748,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 return;
 
             shape.IsEditing = true;
+            WeightBridge.Attach(sidebar, shape);
             meshSelection.Bind(shape.ShownMesh());
 
             if (ReferenceEquals(shape, hiddenOn) && shownHidden == meshSelection.HiddenRevision)
@@ -2594,6 +2598,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 return;
 
             isDisposed = true;
+            ReleaseHidden();
             disposer.RemoveAndDisposeAction(d3dHost);
             disposer.RemoveAndDispose(ref d3dHost);
             disposer.Dispose();

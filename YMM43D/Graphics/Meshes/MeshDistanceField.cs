@@ -13,6 +13,7 @@ namespace YMM43D.Graphics.Meshes
         private const int GroupSize = 4;
         private const long PairsPerDispatch = 1L << 30;
         private const float NearReach = 6f;
+        private const float OpenShare = 0.05f;
 
         private readonly ID3D11Device device;
         private readonly ID3D11ComputeShader bound;
@@ -269,15 +270,22 @@ namespace YMM43D.Graphics.Meshes
         private static bool HasBorder(SurfaceGeometry geometry)
         {
             var welded = Weld(geometry.Vertices);
+            var points = new Vector3[welded.Length > 0 ? welded.Max() + 1 : 0];
+
+            for (var i = 0; i < welded.Length; i++)
+                points[welded[i]] = geometry.Vertices[i];
+
+            var stitched = MeshStitch.Stitched(points, [.. geometry.Faces.Select(face => face.Indices.Select(index => welded[index]).ToArray())]);
+            var identity = Enumerable.Range(0, points.Length).ToArray();
             var uses = new Dictionary<(int, int), int>();
 
-            foreach (var face in geometry.Faces)
+            foreach (var face in stitched)
             {
-                foreach (var (key, _) in EdgesOf(face.Indices, welded))
+                foreach (var (key, _) in EdgesOf([.. face.Select(corner => corner.Point)], identity))
                     uses[key] = uses.GetValueOrDefault(key) + 1;
             }
 
-            return uses.Values.Any(count => count == 1);
+            return uses.Count == 0 || uses.Values.Count(count => count == 1) > uses.Count * OpenShare;
         }
 
         private static int[] Weld(Vector3[] vertices)

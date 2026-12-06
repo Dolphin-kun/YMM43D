@@ -12,7 +12,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace FrameImpact3D
 {
-    [VideoEffect("フレームインパクト3D", ["3D"], ["フレームインパクト", "インパクトフレーム", "インパクト", "衝撃", "衝撃波", "打撃", "ヒット", "爆発", "強調", "閃光", "集中線", "放射線", "火花", "揺れ", "白黒反転", "ネオン", "色ずれ", "impact frame", "impact", "hit", "shockwave", "burst", "flash", "spark"])]
+    [VideoEffect("フレームインパクト3D", [VideoEffect3DCategories.Preview3D], ["フレームインパクト", "インパクトフレーム", "インパクト", "衝撃", "衝撃波", "打撃", "ヒット", "爆発", "強調", "閃光", "集中線", "放射線", "火花", "揺れ", "白黒反転", "ネオン", "色ずれ", "impact frame", "impact", "hit", "shockwave", "burst", "flash", "spark"])]
     public class FrameImpact3DEffect : VideoEffect3DBase, IPlacedSceneLightSource
     {
         private const string Impact = "フレームインパクト3D";

@@ -1,4 +1,5 @@
 ﻿<Solution>
+  <Project Path="Afterimage3D/Afterimage3D.csproj" />
   <Project Path="Backlight3D/Backlight3D.csproj" />
   <Project Path="BeamLight3D/BeamLight3D.csproj" />
   <Project Path="Bezier3D/Bezier3D.csproj" />

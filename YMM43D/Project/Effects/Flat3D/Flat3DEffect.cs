@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace YMM43D.Project.Effects.Flat3D
 {
-    [VideoEffect("3D空間に置く", ["3D"], ["3D空間", "置く", "配置", "奥行き", "板", "3D化", "立体空間", "3D space", "place", "plane", "depth"])]
+    [VideoEffect("3D空間に置く", [VideoEffect3DCategories.Preview3D], ["3D空間", "置く", "配置", "奥行き", "板", "3D化", "立体空間", "3D space", "place", "plane", "depth"])]
     public class Flat3DEffect : VideoEffect3DBase, ISceneRotation3D
     {
         private const string Group = "3D空間に置く";

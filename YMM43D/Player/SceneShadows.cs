@@ -268,7 +268,7 @@ namespace YMM43D.Player
 
         private sealed class ShadowCache : IDisposable
         {
-            private readonly HashSet<object> served = new(ReferenceEqualityComparer.Instance);
+            private readonly HashSet<object> served = [with(ReferenceEqualityComparer.Instance)];
 
             private SceneLighting? source;
             private SceneDepthCollector.Occluder[] casters = [];

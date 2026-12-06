@@ -153,7 +153,7 @@ namespace YMM43D.PreviewTool
             if (MeshEdit is { } shownMesh)
             {
                 var (right, up) = LocalScreenAxes(shownMesh.ToWorld, viewPose);
-                var overlay = new MeshOverlay(right, up, scene.CutEdge, scene.ShowsInflateHandle, scene.XRay, scene.MeshRevision);
+                var overlay = new MeshOverlay(right, up, scene.CutEdge, scene.ShowsInflateHandle, scene.XRay, scene.MeshRevision, scene.WeightBone);
 
                 meshFrame = new MeshFrame(shownMesh.ToWorld, shownMesh.Mesh, scene.MeshSelection.Copy(), overlay);
 

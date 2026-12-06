@@ -10,7 +10,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Wave3D
 {
-    [VideoEffect("波打ち3D", ["3D"], ["波", "うねり", "旗", "水面", "wave"])]
+    [VideoEffect("波打ち3D", [VideoEffect3DCategories.Preview3D], ["波", "うねり", "旗", "水面", "wave"])]
     public class Wave3DEffect : VideoEffect3DBase
     {
         private const string Group = "波打ち3D";

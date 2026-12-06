@@ -23,9 +23,6 @@ namespace YMM43D.Plugin
             return Find(owner, description.InputIndex, devices, self);
         }
 
-        public static I3DProvider? FindInChain(IVideoItem owner, EffectDescription description, IVideoEffect effect, IGraphicsDevicesAndContext? devices, I3DProvider self)
-            => LastBefore(owner.VideoEffects, effect) is { } preceding ? InstanceAt(preceding, description, devices, self) : null;
-
         public static I3DProvider? Find(IVideoItem owner, int inputIndex, IGraphicsDevicesAndContext? devices, I3DProvider self)
         {
             I3DProvider? found = null;

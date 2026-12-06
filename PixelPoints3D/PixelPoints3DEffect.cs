@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace PixelPoints3D
 {
-    [VideoEffect("点群3D", ["3D"], ["点群", "点", "粒", "ドット", "パーティクル", "point cloud", "particle"])]
+    [VideoEffect("点群3D", [VideoEffect3DCategories.Preview3D], ["点群", "点", "粒", "ドット", "パーティクル", "point cloud", "particle"])]
     public class PixelPoints3DEffect : VideoEffect3DBase, ISceneRotation3D
     {
         private const string Grid = "点群3D";

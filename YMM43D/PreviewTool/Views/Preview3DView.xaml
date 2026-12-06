@@ -6,6 +6,7 @@
              xmlns:local="clr-namespace:YMM43D.PreviewTool.Views"
              xmlns:commons="clr-namespace:YMM43D.Commons"
              xmlns:c="clr-namespace:YukkuriMovieMaker.Controls;assembly=YukkuriMovieMaker.Plugin"
+             xmlns:icons="clr-namespace:YukkuriMovieMaker.Resources.Icons;assembly=YukkuriMovieMaker.Plugin"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="600"
              Background="Transparent"
@@ -109,6 +110,13 @@
                     </Setter>
                 </DataTrigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SideIcon" TargetType="Path">
+            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="14"/>
         </Style>
 
         <Style x:Key="SideHeader" TargetType="TextBlock">
@@ -750,6 +758,63 @@
                               Focusable="False">
                     <StackPanel DataContext="{Binding Sidebar}" Margin="4,8,8,8">
                         <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource VisibleWhenTrue}}">
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="基本" Style="{StaticResource SideHeader}"/>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="カーソル X" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="カーソル Y" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="カーソル Z" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <TextBlock Text="メッシュ" Style="{StaticResource SideHeader}"/>
+
+                            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Label Content="X" Style="{StaticResource SideLabel}"/>
+                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Label Content="Y" Style="{StaticResource SideLabel}"/>
+                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Label Content="Z" Style="{StaticResource SideLabel}"/>
+                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                        </Grid>
+                            </StackPanel>
+
                             <StackPanel Visibility="{Binding HasRedo, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
                             <StackPanel DataContext="{Binding Redo}">
                                 <TextBlock Text="{Binding Title}" Style="{StaticResource SideHeader}" TextWrapping="Wrap"/>
@@ -781,35 +846,6 @@
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding Shift, Mode=TwoWay}" Unit="" IsUnitVisible="False" StringFormat="F0" Delta="1" Min="-200" Max="200" DefaultMin="-20" DefaultMax="20" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
                                 </Grid>
                             </StackPanel>
-                            </StackPanel>
-
-                            <TextBlock Text="メッシュ" Style="{StaticResource SideHeader}"/>
-
-                            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="X" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="Y" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="Z" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CenterZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding IsProportional, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
@@ -894,38 +930,30 @@
                                     <Label Content="つき具合" Style="{StaticResource SideLabel}"/>
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding Weight, Mode=TwoWay}" Unit="%" StringFormat="F0" Delta="1" Min="0" Max="100" DefaultMin="0" DefaultMax="100"/>
                                 </Grid>
-                                <UniformGrid Columns="3">
-                                    <Button Content="割り当て" ToolTip="選んだ頂点が、この骨にこのつき具合でついていくようにします" Command="{Binding AssignWeightCommand}"/>
-                                    <Button Content="選ぶ" ToolTip="この骨についていく頂点を選びます" Command="{Binding SelectWeightCommand}"/>
-                                    <Button Content="外す" ToolTip="選んだ頂点を、この骨についていかないようにします" Command="{Binding RemoveWeightCommand}"/>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="色で見る" Style="{StaticResource SideLabel}"/>
+                                    <c:ToggleSlider Grid.Column="1" Value="{Binding ShowsWeights, Mode=TwoWay}" ToolTip="この骨についていく強さを、青（0%）から赤（100%）の色で面に重ねて出します"/>
+                                </Grid>
+                                <UniformGrid Columns="4">
+                                    <Button Height="26" ToolTip="ウエイトを追加：骨の位置から、すべての頂点のウエイトを自動で付け直します" Command="{Binding AutoWeightCommand}">
+                                        <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.AutoFix}}"/>
+                                    </Button>
+                                    <Button Height="26" ToolTip="割り当て：選んだ頂点が、この骨にこのつき具合でついていくようにします" Command="{Binding AssignWeightCommand}">
+                                        <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Brush}}"/>
+                                    </Button>
+                                    <Button Height="26" ToolTip="選ぶ：この骨についていく頂点を選びます" Command="{Binding SelectWeightCommand}">
+                                        <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.SelectDrag}}"/>
+                                    </Button>
+                                    <Button Height="26" ToolTip="外す：選んだ頂点を、この骨についていかないようにします" Command="{Binding RemoveWeightCommand}">
+                                        <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Eraser}}"/>
+                                    </Button>
                                 </UniformGrid>
                             </StackPanel>
 
-                        <TextBlock Text="3Dカーソル" Style="{StaticResource SideHeader}"/>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="X" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="Y" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Label Content="Z" Style="{StaticResource SideLabel}"/>
-                            <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
-                        </Grid>
                         </StackPanel>
 
                         <TextBlock Visibility="{Binding IsIdle, Converter={StaticResource VisibleWhenTrue}}" Text="編集モードに入るとパラメーターが表示されます" TextWrapping="Wrap" Foreground="#FFB0B0B0" Margin="6,0,0,0"/>

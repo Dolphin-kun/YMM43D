@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace RandomScatter3D
 {
-    [VideoEffect("ランダム配置3D", ["3D"], ["ランダム配置", "複製", "ばらまく", "雪", "紙吹雪", "scatter"])]
+    [VideoEffect("ランダム配置3D", [VideoEffect3DCategories.Preview3D], ["ランダム配置", "複製", "ばらまく", "雪", "紙吹雪", "scatter"])]
     public sealed class RandomScatter3DEffect : VideoEffect3DBase
     {
         public const int MaxCount = 2000;

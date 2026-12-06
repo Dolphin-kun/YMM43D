@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Shatter3D
 {
-    [VideoEffect("砕け散る3D", ["3D"], ["砕け散る", "クラッシュ", "割れ", "ガラス", "crash"])]
+    [VideoEffect("砕け散る3D", [VideoEffect3DCategories.Preview3D], ["砕け散る", "クラッシュ", "割れ", "ガラス", "crash"])]
     public class Shatter3DEffect : VideoEffect3DBase
     {
         private const string Group = "砕け散る3D";

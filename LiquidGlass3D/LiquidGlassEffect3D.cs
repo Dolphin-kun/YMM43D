@@ -10,7 +10,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace LiquidGlass3D
 {
-    [VideoEffect("リキッドグラス3D", ["3D"], ["リキッドグラス", "ガラス", "屈折", "透明", "レンズ", "水滴", "glass", "refraction"])]
+    [VideoEffect("リキッドグラス3D", [VideoEffect3DCategories.Preview3D], ["リキッドグラス", "ガラス", "屈折", "透明", "レンズ", "水滴", "glass", "refraction"])]
     public class LiquidGlassEffect3D : VideoEffect3DBase, IGlassLook
     {
         private const string Form = "形";

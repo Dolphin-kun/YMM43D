@@ -7,7 +7,7 @@ namespace YMM43D.Player
 {
     public sealed class GroupFlattening(GroupLookup groups, IGraphicsDevicesAndContext? devices, TimelineSourceDescription? source, int timelineFrame)
     {
-        private readonly Dictionary<GroupItem, bool> verdicts = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<GroupItem, bool> verdicts = [with(ReferenceEqualityComparer.Instance)];
 
         public GroupLookup Groups { get; } = groups;
 

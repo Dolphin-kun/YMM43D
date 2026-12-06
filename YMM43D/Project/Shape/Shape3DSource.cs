@@ -6,7 +6,6 @@ using YMM43D.Graphics.Materials;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Plugin;
 using YMM43D.Commons;
-using YMM43D.Project.Shape.Modifiers;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Commons;
 
@@ -91,8 +90,7 @@ namespace YMM43D.Project.Shape
             return made;
         }
 
-        protected override void Prepare(TimelineItemSourceDescription description)
-            => parameter.Targets = parameter.Modifiers.Any(modifier => modifier is BooleanModifier { IsEnabled: true }) ? BooleanTargets.Resolve(description, parameter) : null;
+        protected override void Prepare(TimelineItemSourceDescription description) => parameter.AimTargets(description);
 
         private sealed record Built(SolidShape Shape, SurfaceGeometry? Mesh, Vector2[] Outline, SurfaceGeometry Geometry);
 

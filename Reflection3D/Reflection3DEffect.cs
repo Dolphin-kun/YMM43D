@@ -9,7 +9,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Reflection3D
 {
-    [VideoEffect("反射3D", ["3D"], ["反射", "映り込み", "鏡", "鏡面", "水面", "水たまり", "床", "テーブル", "つや", "reflection", "mirror", "water"])]
+    [VideoEffect("反射3D", [VideoEffect3DCategories.Preview3D], ["反射", "映り込み", "鏡", "鏡面", "水面", "水たまり", "床", "テーブル", "つや", "reflection", "mirror", "water"])]
     public class Reflection3DEffect : VideoEffect3DBase
     {
         private const string Look = "映り込み";

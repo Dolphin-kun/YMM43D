@@ -1,9 +1,11 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 using YMM43D.Player;
 using YMM43D.Graphics;
+using YMM43D.Graphics.Models;
 using YMM43D.Commons;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Player.Video;
@@ -13,6 +15,8 @@ namespace YMM43D.Plugin
     public abstract class VideoEffect3DProcessorBase(VideoEffect3DBase? owner, IGraphicsDevicesAndContext devices)
         : IVideoEffectProcessor, I3DVideoEffect, I3DSizeProvider, I3DLocalTransform, I3DBounds, I3DPlacedInstance, I3DAlive
     {
+        private const string SolidKey = "YMM43D.Solid";
+
         private readonly D2DTextureBridge textureBridge = new();
         private readonly Output3DRenderer renderer = new();
 
@@ -106,12 +110,20 @@ namespace YMM43D.Plugin
             localMatrix = world;
             PlacedFrame = effectDescription.TimelinePosition.Frame;
 
-            Output = renderer.Render(Devices, effectDescription, Bounds(itemTime), world, Draw, out var imageReach, self: (I3DProvider?)owner ?? this, placement: placement);
+            var bounds = Bounds(itemTime);
+            var self = (I3DProvider?)owner ?? this;
+            var rendered = renderer.Render(Devices, effectDescription, bounds, world, DrawOutput, out var imageReach, self: self, placement: placement);
+
+            Output = Compose(rendered, effectDescription, (extra, draw) => extra.Render(Devices, effectDescription, bounds, world, draw, out _, self: self, placement: placement));
 
             SceneRevision.Advance();
 
-            return Neutralize(effectDescription.DrawDescription, imageReach);
+            return Neutralize(effectDescription.DrawDescription, imageReach).SetCustomValue<I3DProvider>(this, SolidKey);
         }
+
+        protected virtual void DrawOutput(in Render3DContext render, DrawContext3D item) => Draw(render, item);
+
+        protected virtual ID2D1Image Compose(ID2D1Image rendered, EffectDescription effectDescription, Func<Output3DRenderer, Draw3DCallback, ID2D1Image> renderAgain) => rendered;
 
         protected virtual void OnUpdating(EffectDescription effectDescription)
         {
@@ -174,7 +186,7 @@ namespace YMM43D.Plugin
             if (GroupEffectSource.IsOnGroup(item, owner))
                 return new GroupMember(GroupEffectSource.Find(item, description, owner, Devices, this), true, false, false);
 
-            if (GroupEffectSource.FindInChain(item, description, owner, Devices, this) is { } chained)
+            if (description.DrawDescription.TryGetCustomValue<I3DProvider>(out var chained, SolidKey) && chained is not null && !ReferenceEquals(chained, this))
                 return new GroupMember(chained, false, true, false);
 
             if (GroupEffectSource.FindOwnSolid(item, Devices, this) is { } own
@@ -245,9 +257,56 @@ namespace YMM43D.Plugin
 
             bakedTexture = texture;
             bakedDeviceKey = texture is null ? nint.Zero : device.NativePointer;
+            InputVersion++;
         }
 
-        public ID3D11ShaderResourceView? GetTexture(ID3D11Device device)
+        protected int InputVersion { get; private set; }
+
+        protected ModelImage? ReadInput()
+        {
+            lock (D2DGate.Sync)
+            {
+                if (isDisposed || bakedTexture is null || lease is not { } held)
+                    return null;
+
+                lock (held.Device)
+                {
+                    using var resource = bakedTexture.Resource;
+                    using var texture = resource.QueryInterface<ID3D11Texture2D>();
+                    var description = texture.Description;
+
+                    using var staging = held.Device.CreateTexture2D(description with
+                    {
+                        Usage = ResourceUsage.Staging,
+                        BindFlags = BindFlags.None,
+                        CPUAccessFlags = CpuAccessFlags.Read,
+                        MiscFlags = ResourceOptionFlags.None,
+                    });
+
+                    held.Context.CopyResource(staging, texture);
+
+                    var map = held.Context.Map(staging, 0, MapMode.Read);
+
+                    try
+                    {
+                        var width = (int)description.Width;
+                        var height = (int)description.Height;
+                        var pixels = new byte[width * height * 4];
+
+                        for (var y = 0; y < height; y++)
+                            Marshal.Copy(map.DataPointer + y * (nint)map.RowPitch, pixels, y * width * 4, width * 4);
+
+                        return new ModelImage(width, height, pixels);
+                    }
+                    finally
+                    {
+                        held.Context.Unmap(staging, 0);
+                    }
+                }
+            }
+        }
+
+        public virtual ID3D11ShaderResourceView? GetTexture(ID3D11Device device)
         {
             lock (D2DGate.Sync)
             {
@@ -258,7 +317,7 @@ namespace YMM43D.Plugin
             }
         }
 
-        public bool HasTexture(ID3D11Device device) => !Volatile.Read(ref isDisposed) && Volatile.Read(ref bakedDeviceKey) == device.NativePointer;
+        public virtual bool HasTexture(ID3D11Device device) => !Volatile.Read(ref isDisposed) && Volatile.Read(ref bakedDeviceKey) == device.NativePointer;
 
         public bool TryGetLocalMatrix(out Matrix4x4 matrix)
         {

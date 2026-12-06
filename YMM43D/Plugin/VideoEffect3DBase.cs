@@ -12,9 +12,9 @@ namespace YMM43D.Plugin
 
         private readonly CameraSync cameraSync = new();
         private readonly Lock instanceGate = new();
-        private readonly Dictionary<I3DProvider, object> attached = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<object, Channel> channels = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<I3DProvider, (int Layer, int Input)> placedAt = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<I3DProvider, object> attached = [with(ReferenceEqualityComparer.Instance)];
+        private readonly Dictionary<object, Channel> channels = [with(ReferenceEqualityComparer.Instance)];
+        private readonly Dictionary<I3DProvider, (int Layer, int Input)> placedAt = [with(ReferenceEqualityComparer.Instance)];
 
         protected VideoEffect3DBase()
         {

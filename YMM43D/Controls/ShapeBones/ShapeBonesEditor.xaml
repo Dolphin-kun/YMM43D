@@ -22,6 +22,11 @@
             <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
         </Style>
 
+        <Style x:Key="BarIcon" TargetType="Path" BasedOn="{StaticResource Icon}">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+        </Style>
+
         <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="24"/>
             <Setter Property="Height" Value="24"/>
@@ -113,6 +118,21 @@
     </UserControl.Resources>
 
     <StackPanel>
+        <ToolBar>
+            <Button Width="24" Height="24" ToolTip="ウエイトを追加：骨の位置から、すべての頂点のウエイトを自動で付け直します" Command="{Binding AutoWeightsCommand}">
+                <Path Style="{StaticResource BarIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.AutoFix}}"/>
+            </Button>
+            <Button Width="24" Height="24" ToolTip="割り当て：3Dプレビューの編集モードで選んだ頂点が、この骨についていくようにします" Command="{Binding AssignWeightCommand}">
+                <Path Style="{StaticResource BarIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Brush}}"/>
+            </Button>
+            <Button Width="24" Height="24" ToolTip="選ぶ：この骨についていく頂点を、3Dプレビューの編集モードで選びます" Command="{Binding SelectWeightCommand}">
+                <Path Style="{StaticResource BarIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.SelectDrag}}"/>
+            </Button>
+            <Button Width="24" Height="24" ToolTip="外す：3Dプレビューの編集モードで選んだ頂点を、この骨についていかないようにします" Command="{Binding RemoveWeightCommand}">
+                <Path Style="{StaticResource BarIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Eraser}}"/>
+            </Button>
+        </ToolBar>
+
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition/>
@@ -150,8 +170,6 @@
                 </Button>
             </StackPanel>
         </Grid>
-
-        <Button Content="ウエイトを追加" ToolTip="形のそれぞれの点がどの骨にどれだけついていくかを骨の位置から決め、編集モードで割り当てた分は上書きします。" Command="{Binding AutoWeightsCommand}"/>
 
         <ContentControl Margin="0,4,0,0" Content="{Binding Selected}" Visibility="{Binding HasSelection, Converter={StaticResource VisibleWhenTrue}}"/>
     </StackPanel>

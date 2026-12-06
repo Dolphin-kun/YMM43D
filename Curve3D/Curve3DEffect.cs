@@ -10,7 +10,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Curve3D
 {
-    [VideoEffect("湾曲3D", ["3D"], ["湾曲", "曲げ", "ねじり", "bend", "twist"])]
+    [VideoEffect("湾曲3D", [VideoEffect3DCategories.Preview3D], ["湾曲", "曲げ", "ねじり", "bend", "twist"])]
     public class Curve3DEffect : VideoEffect3DBase
     {
         private const string Group = "湾曲3D";

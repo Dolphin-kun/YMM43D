@@ -43,6 +43,33 @@ namespace Shatter3D
             SpinRate = SpinPerSecond,
         };
 
+        protected override Vector3 Bend(in ShatterConstants constants, Vector3 local, Vector3 piece)
+        {
+            if (constants.Seconds <= 0f)
+                return local;
+
+            var noise = DeformMath.PieceNoise(piece, 0f);
+            var t = MathF.Max(constants.Seconds - noise.Z * constants.Delay, 0f);
+
+            if (t <= 0f)
+                return local;
+
+            var away = piece - constants.ImpactPoint;
+            var reach = away.Length();
+            var heading = reach > 1e-4f ? away / reach : Vector3.UnitZ;
+
+            heading = DeformMath.SafeNormalize(heading + (noise * 2f - Vector3.One) * constants.RandomVector, heading);
+
+            var strength = constants.FlySpeed * (1f + constants.Impact * Math.Clamp(1f - reach, 0f, 1f));
+            var moved = piece + heading * strength * t;
+
+            moved.Y -= constants.FallSpeed * t * t;
+
+            var axis = DeformMath.SafeNormalize(noise * 2f - Vector3.One + new Vector3(0f, 0f, 0.3f), Vector3.UnitZ);
+
+            return moved + DeformMath.RotateAround(local - piece, axis, constants.SpinRate * constants.RandomRotate * t);
+        }
+
         protected override DeformExtent GetExtent(in FrameContext time)
         {
             var seconds = ElapsedSeconds(time);

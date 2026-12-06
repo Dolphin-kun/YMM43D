@@ -336,6 +336,12 @@ namespace YMM43D.PreviewTool.ViewModels
             sidebar.MaterialChosen += ChooseMaterial;
             sidebar.WeightAssigned += AssignWeight;
             sidebar.WeightChosen += ChooseWeighted;
+            sidebar.WeightsRebuilt += RebuildWeights;
+            sidebar.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(EditSidebar.BoneIndex) or nameof(EditSidebar.ShowsWeights))
+                    RequestRender();
+            };
             sidebar.KeyChosen += ChooseShapeKey;
             sidebar.UvMoved += MoveUvsTo;
             uvEditor.Committed += StoreUvs;
@@ -350,6 +356,17 @@ namespace YMM43D.PreviewTool.ViewModels
 
             SeparateHistory();
             edit.Parameter.SetWeights(vertices, bone, weight);
+            Refresh();
+            SeparateHistory();
+        }
+
+        private void RebuildWeights()
+        {
+            if (!isEditingMesh || renderer.MeshEdit is not { } edit || edit.Item.IsLocked)
+                return;
+
+            SeparateHistory();
+            edit.Parameter.AutoWeights();
             Refresh();
             SeparateHistory();
         }

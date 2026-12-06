@@ -14,6 +14,8 @@ struct VS_IN
     float4 Color    : COLOR;
     float3 Normal   : NORMAL;
     float3 Piece    : PIECE;
+    float2 TexCoord : TEXCOORD0;
+    float  Textured : TEXCOORD1;
 };
 
 struct PS_IN
@@ -23,6 +25,8 @@ struct PS_IN
     float3 Nrm      : NORMAL;
     float3 World    : TEXCOORD1;
     float  Fade     : TEXCOORD2;
+    float2 TexCoord : TEXCOORD3;
+    float  Textured : TEXCOORD4;
 };
 #else
 struct VS_IN
@@ -68,12 +72,17 @@ PS_IN VSMain(VS_IN input)
         float4(dot(turned, turned) > 1e-16 ? normalize(turned) : input.Normal, 0.0), WorldInverse).xyz;
     output.World    = mul(float4(here, 1.0), World).xyz;
     output.Fade     = DeformFade(input.Position, input.Piece);
+    output.TexCoord = input.TexCoord;
+    output.Textured = input.Textured;
     return output;
 }
 
 float4 PSMain(PS_IN input) : SV_TARGET
 {
     float4 color = input.Color;
+
+    if (input.Textured > 0.5)
+        color *= Unpremultiply(txDiffuse.Sample(samLinear, input.TexCoord));
 
     color.a *= input.Fade;
 
