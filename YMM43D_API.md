@@ -242,8 +242,10 @@ internal sealed class CubeSource : Shape3DSourceBase
 
 エフェクトは `VideoEffect3DBase` を継承し、プロセッサ側に `I3DProvider` を実装します。生成したプロセッサは `AttachProcessor` に渡してください。3Dプレビューからの描画要求がそのプロセッサへ転送されます。
 
+カテゴリに `VideoEffect3DCategories.Preview3D` を渡すと、YMM43D のエフェクトと同じ「3Dプレビュー」の分類に並びます。
+
 ```csharp
-[VideoEffect("立体化3D", ["3D"], [])]
+[VideoEffect("立体化3D", [VideoEffect3DCategories.Preview3D], [])]
 public class ExtrusionEffect : VideoEffect3DBase
 {
     public override string Label => "立体化3D";
@@ -523,6 +525,7 @@ YMM43D が持っている部品です。**どれも単体で完結している**
 | `Lighting.hlsli` | `ApplyLight` と `ApplyFog` |
 | `Texture.hlsli` | 乗算済みアルファを割り戻す `Unpremultiply` |
 | `Light.hlsli` | 光 1 つぶんの `struct Light` と、その並び `Lights`（register **t1**） |
+| `Instance.hlsli` | 同じ形をまとめて描くときの置き場所の並び（register **t11**）と、それを掛ける `PlaceInstance` |
 | `Model.hlsli` | 3Dモデル専用。材質ごとの `cbuffer`（register **b1**）と画像（t5〜t9）、それらをまとめて塗る `ShadeModel` |
 
 `Standard.hlsli` を取り込むと、場の `cbuffer`、頂点入力 `VS_IN`（`Pos` / `Col` / `Tex` / `Nrm`）、ピクセル入力 `PS_IN`（`Pos` / `Col` / `Tex` / `Nrm` / `World`）、座標変換と法線変換を行う `VSMain`、陰影と霧と不透明度をまとめた `Shade` が揃います。
@@ -617,6 +620,7 @@ var pipeline = pipelines.Get(render.Device);
 | `ShapeParameter3DBase` | abstract class | 3D 図形アイテムの設定値 |
 | `VideoEffect3DBase` | abstract class | 3D 描画を行う映像エフェクト |
 | `VideoEffect3DProcessorBase` | abstract class | その描画処理側。テクスチャ化・描画先の決定・配置の打ち消しを受け持つ |
+| `VideoEffect3DCategories` | static class | 映像エフェクトの分類名。`Preview3D` が「3Dプレビュー」 |
 | `Output3DRenderer` | class | 3D 描画の結果を YMM4 の出力に流せる画像にする。図形もエフェクトもこれを通る |
 
 ### YMM43D.Commons
@@ -631,6 +635,9 @@ var pipeline = pipelines.Get(render.Device);
 | `I3DLocalTransform` | interface | 自分が使っているワールド行列を伝えられる。アイテムをまたいだ前後関係に使う |
 | `I3DBounds` | interface | 描くものが占める範囲を伝えられる。3Dプレビューで掴む範囲に使う |
 | `I3DVideoEffect` | interface | `I3DProvider` と `I3DTextureProvider` の両方 |
+| `I3DGeometrySource` / `I3DVolumeSource` | interface | 描く形そのものを渡せる。散布3D の「置く面」やブーリアンの相手に使われる |
+| `I3DInstancing` | interface | `DrawContext3D.Instances` を受け取り、同じ形を一度に何個も描ける。散布3D はこれを持つものを 1 回の描画でまとめて並べる |
+| `I3DIgnoresSourceImage` | interface | エフェクトに付けると、そのアイテム自身の絵を描かずに済ませる。元の絵を使わないエフェクト用 |
 | `Render3DContext` | struct | 描画先のデバイス・コンテキストとカメラ行列 |
 | `DrawContext3D` | class | 1 つのアイテムを描画するための情報 |
 | `Provider3DRegistry` | static class | パラメータとプロバイダーの対応表 |
@@ -669,7 +676,11 @@ var pipeline = pipelines.Get(render.Device);
 | `SceneLighting` | class | そのシーンの光ひとそろい。光源・環境光・霧 |
 | `SceneLight` | struct | 光1灯。平行光なら向き、点光源とスポットなら位置と届く距離 |
 | `LightKind` | enum | 光の種類。平行光・点光源・スポットライト |
-| `SceneFog` | struct | 霧。色・濃さ・効き始める距離・届く距離 |
+| `SceneFog` | struct | 霧。色・濃さ・効き始める距離・見通し距離・高さによる薄まり・光の散乱 |
+| `ISceneSky` / `SceneMirror` | interface / struct | まわりの景色の画像。空として描き、映り込みと回り込む光に使う |
+| `SceneTone` | struct | 画面全体の明るさ・白飛びの抑え・ブルーム |
+| `SceneOcclusion` | struct | すき間の暗さ（物が接するところに回り込む光を届きにくくする） |
+| `CameraLens` | struct | ピントの距離とぼけの強さ |
 | `SceneConstants` | static class | シーンの光を `TransformConstants` に流し込む |
 | `ShadowPlacement` | struct | 影の濃さと、その光に割り当てられた板の番号・行列 |
 | `SceneShadows` | static class | 光源から場を描き直して影の板を作る |
@@ -780,7 +791,10 @@ Matrix4x4.CreateTranslation(-bounds.Center)
 | `IsAlwaysOnTop` | YMM4 の「最前面に表示」 |
 | `Time` | アイテム内での時間位置 |
 | `Texture` | アイテムの 2D 描画結果。`RequiresMappedTexture` が false なら null |
+| `Instances` / `InstanceCount` | 同じ形を並べる置き場所の行列と、その数。`I3DInstancing` を実装したものにだけ渡る |
 | `ToDrawSettings(culling, texture)` | 合成方法などを反映した `DrawSettings` を作る |
+
+`Instances` が入っていると、`RenderPipeline` は同じ形を `InstanceCount` 個まとめて描きます。`Standard.hlsli` の `VSMain` はこれに対応済みです。頂点シェーダーを自分で書くときは、`SV_InstanceID` を受け取り、ワールド座標と法線に `PlaceInstance` を掛け、画面上の位置を `ClipPosition` で求めてください。
 
 #### Render3DContext
 
@@ -889,9 +903,9 @@ var constants = render.CreateConstants(world, item, unlit: false, gloss: Surface
 
 回り込む光（環境光）は、既定では一色です。`SceneLighting` に `ground` を渡すと、**上から当たる色と下から当たる色を面の向きで混ぜます**。地面の照り返しを入れたいときに使います。`null`（既定）なら一色のままで、見た目は変わりません。
 
-`SceneMirror(画像のパス, 回り込む光に混ぜる強さ)` を渡すと、その画像を**まわりの景色**として扱えます。左右ぐるり 360 度・上下 180 度に引き伸ばした横長の 1 枚絵として読み、反射の向きで引きます。粗い面ほどぼけた段（ミップマップ）を読むので、「つるつる」の度合いで映り方が変わります。
+`SceneMirror(画像のパス, 回り込む光に混ぜる強さ, 左右の回転, 明るさ)` を渡すと、その画像を**まわりの景色**として扱えます。左右ぐるり 360 度・上下 180 度に引き伸ばした横長の 1 枚絵として読み、反射の向きで引きます。粗い面ほどぼけた段（ミップマップ）を読むので、「つるつる」の度合いで映り方が変わります。
 
-どちらも 3D環境のアイテムから `SceneLightingResolver` が集めます。**いまのところ景色を映すのは 3Dモデルだけ**で、自作のマテリアルで使うには `Model.hlsli` と同じように t9 を自分で引く必要があります。
+回り込む光は 3D環境のアイテムから、景色は `ISceneSky` を実装したアイテム（標準では「スカイボックス3D」）から、`SceneLightingResolver` が集めます。**いまのところ景色を映すのは 3Dモデルだけ**で、自作のマテリアルで使うには `Model.hlsli` と同じように t9 を自分で引く必要があります。
 
 #### 影
 

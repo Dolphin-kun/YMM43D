@@ -29,7 +29,7 @@ namespace Extrusion3D
             if (texture is null)
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
             var thickness = GetThickness(time);
 
             if (thickness <= 0)

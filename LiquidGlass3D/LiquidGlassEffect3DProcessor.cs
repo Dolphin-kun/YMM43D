@@ -34,7 +34,7 @@ namespace LiquidGlass3D
             if (!resources.TryGet(render.Device, out var shared))
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             if (GroupMemberSolid is not { } solid)
             {
@@ -109,14 +109,24 @@ namespace LiquidGlass3D
             shared.Plane.Draw(render.Context, constants, item.ToDrawSettings(FaceCulling.None, texture));
         }
 
+        private static bool TryShape(I3DProvider solid, in FrameContext time, out SurfaceGeometry geometry, out Matrix4x4 local)
+        {
+            if (solid is I3DGeometrySource source && source.TryGetGeometry(time, out geometry, out _, out local))
+                return true;
+
+            if (solid is I3DVolumeSource volume)
+                return volume.TryGetVolume(time, out geometry, out local);
+
+            geometry = new SurfaceGeometry([], [], [], 0);
+            local = Matrix4x4.Identity;
+
+            return false;
+        }
+
         private Placed? Place(I3DProvider solid, in FrameContext time)
         {
-            if (solid is not I3DGeometrySource source
-                || !source.TryGetGeometry(time, out var geometry, out _, out var local)
-                || MeshDistanceField.IsOpen(geometry))
-            {
+            if (!TryShape(solid, time, out var geometry, out var local))
                 return null;
-            }
 
             return DistanceFieldLayout.Measure(geometry.Vertices, PixelScale(local), effect.Resolution) is { } layout ? new Placed(geometry, local, layout) : null;
         }

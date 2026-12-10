@@ -69,7 +69,7 @@ namespace FrameImpact3D
             if (!resources.TryGet(render.Device, out var shared))
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
             var moment = effect.FindMoment(time);
 
             if (moment is not { } found)

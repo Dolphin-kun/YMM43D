@@ -33,6 +33,31 @@ namespace YMM43D.Graphics.Models
             return (texture, view, LevelsOf(image.Width, image.Height));
         }
 
+        public static (ID3D11Texture2D Texture, ID3D11ShaderResourceView View, int Levels)? Create(
+            ID3D11Device device, ID3D11DeviceContext context, RadianceImage image)
+        {
+            var texture = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = image.Width,
+                Height = image.Height,
+                MipLevels = 0,
+                ArraySize = 1,
+                Format = Format.R16G16B16A16_Float,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.ShaderResource | BindFlags.RenderTarget,
+                MiscFlags = ResourceOptionFlags.GenerateMips,
+            });
+
+            context.UpdateSubresource(image.Pixels, texture, 0, image.Width * 8);
+
+            var view = device.CreateShaderResourceView(texture);
+
+            context.GenerateMips(view);
+
+            return (texture, view, LevelsOf(image.Width, image.Height));
+        }
+
         public static int LevelsOf(int width, int height)
         {
             var size = Math.Max(width, height);

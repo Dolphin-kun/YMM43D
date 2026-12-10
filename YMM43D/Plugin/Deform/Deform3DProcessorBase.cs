@@ -38,7 +38,7 @@ namespace YMM43D.Plugin
 
         public bool TryGetGeometry(in FrameContext itemTime, out SurfaceGeometry geometry, out IReadOnlyList<Color4> colors, out Matrix4x4 local)
         {
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : itemTime;
+            var time = itemTime;
             var constants = GetConstants(time);
             var grid = GetGrid(time);
 
@@ -179,7 +179,7 @@ namespace YMM43D.Plugin
 
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             if (resources.TryGet(render.Device, out var ready)
                 && GroupMemberSolid is I3DGeometrySource provider

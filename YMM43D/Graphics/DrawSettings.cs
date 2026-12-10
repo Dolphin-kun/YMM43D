@@ -33,5 +33,9 @@ namespace YMM43D.Graphics
         public ID3D11ShaderResourceView? Bones { get; init; }
 
         public ID3D11ShaderResourceView? Morphs { get; init; }
+
+        public ID3D11ShaderResourceView? Instances { get; init; }
+
+        public int InstanceCount { get; init; }
     }
 }

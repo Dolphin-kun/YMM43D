@@ -40,7 +40,7 @@ namespace YMM43D.Player
             return found;
         }
 
-        private static CameraState Resolve(Timeline? timeline, int frame, int fps)
+        public static CameraState Resolve(Timeline? timeline, int frame, int fps)
             => Find(timeline, frame, fps) is { } active ? active.Source.GetState(active.ItemTime) : CameraState.Default;
     }
 }

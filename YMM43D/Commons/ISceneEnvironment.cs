@@ -11,7 +11,9 @@ namespace YMM43D.Commons
 
         Vector3? GetGround(in FrameContext itemTime) => null;
 
-        SceneMirror GetMirror(in FrameContext itemTime) => SceneMirror.None;
+        SceneTone GetTone(in FrameContext itemTime) => SceneTone.None;
+
+        SceneOcclusion GetOcclusion(in FrameContext itemTime) => SceneOcclusion.None;
 
         int ShadowResolution => ShadowMapArray.DefaultSize;
     }

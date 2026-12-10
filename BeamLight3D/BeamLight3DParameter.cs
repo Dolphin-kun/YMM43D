@@ -61,7 +61,7 @@ namespace BeamLight3D
         [AnimationSlider("F1", "°", -360, 360)]
         public Animation RotationZ { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Lamp, Name = "まわりを照らす", Description = "光の筋だけでなく、当たった物も明るくします")]
+        [Display(GroupName = Lamp, Name = "周囲照明", Description = "光の筋だけでなく、当たった物も明るくします")]
         [ToggleSlider]
         public bool IsLightEnabled { get; set => Set(ref field, value, nameof(IsLightEnabled), nameof(IsShadowed)); } = true;
 

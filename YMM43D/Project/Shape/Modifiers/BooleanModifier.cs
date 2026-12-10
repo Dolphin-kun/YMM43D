@@ -11,10 +11,20 @@ namespace YMM43D.Project.Shape.Modifiers
 
         public BooleanOperation Operation { get; set => Set(ref field, value); }
 
-        public int TargetLayer { get; set => Set(ref field, Math.Clamp(value, 0, MaxLayer)); } = 1;
+        public string TargetId
+        {
+            get;
+            set
+            {
+                if (value is not null)
+                    Set(ref field, value);
+            }
+        } = string.Empty;
+
+        public int TargetLayer { get; set => Set(ref field, Math.Clamp(value, 0, MaxLayer)); }
 
         internal override ModifierStep? Step(in ModifierContext context)
-            => context.Targets?.Invoke(TargetLayer) is { } target ? new BooleanStep(Operation, target.Mesh, target.ToLocal) : null;
+            => context.Targets?.Invoke(TargetId, TargetLayer) is { } target ? new BooleanStep(Operation, target.Mesh, target.ToLocal) : null;
 
         protected override IEnumerable<IAnimatable> GetAnimatables() => [];
     }

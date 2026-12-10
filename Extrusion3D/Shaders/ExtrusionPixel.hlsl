@@ -25,11 +25,11 @@ float SampleAlpha(float2 uv)
     return txDiffuse.SampleLevel(samLinear, uv, 0).a;
 }
 
-float3 Shade3D(float3 color, float3 localNormal, float3 worldPos)
+float3 Shade3D(float3 color, float3 localNormal, float3 worldPos, float4 position)
 {
-    float3 normal = mul(float4(localNormal, 0.0), WorldInverse).xyz;
+    float3 normal = mul(float4(localNormal, 0.0), NormalMatrix).xyz;
 
-    return ApplyFog(ApplyLight(color, normal, worldPos), worldPos);
+    return ApplyFog(ApplyLight(color, normal, worldPos, position), worldPos);
 }
 
 PS_OUTPUT main(PS_INPUT input)
@@ -96,7 +96,7 @@ PS_OUTPUT main(PS_INPUT input)
         float3 faceNormal = float3(0.0, 0.0, isFrontFace ? -1.0 : 1.0);
 
         output.Color = float4(
-            Shade3D(texColor.rgb, faceNormal, worldPos), texColor.a * Opacity);
+            Shade3D(texColor.rgb, faceNormal, worldPos, input.Position), texColor.a * Opacity);
         return output;
     }
 
@@ -111,6 +111,6 @@ PS_OUTPUT main(PS_INPUT input)
         ? Unpremultiply(txDiffuse.SampleLevel(samLinear, hitUV, 0)).rgb
         : SideColor.rgb;
 
-    output.Color = float4(Shade3D(color, sideNormal, worldPos), Opacity);
+    output.Color = float4(Shade3D(color, sideNormal, worldPos, input.Position), Opacity);
     return output;
 }

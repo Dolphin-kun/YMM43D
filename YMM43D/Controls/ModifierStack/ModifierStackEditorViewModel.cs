@@ -1,10 +1,13 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Windows.Input;
+using YMM43D.Controls.ItemPicker;
 using YMM43D.Graphics.Meshes;
+using YMM43D.Player;
 using YMM43D.Project.Shape;
 using YMM43D.Project.Shape.Modifiers;
 using YukkuriMovieMaker.Commons;
+using YukkuriMovieMaker.Project.Items;
 
 namespace YMM43D.Controls.ModifierStack
 {
@@ -73,13 +76,49 @@ namespace YMM43D.Controls.ModifierStack
             new(BooleanOperation.Intersect, "重なり"),
         ];
 
+        public IReadOnlyList<NamedChoice<string>> Targets { get; private set => Set(ref field, value); } = [];
+
         public ICommand ApplyCommand { get; }
 
         public ModifierStackEditorViewModel(ItemProperty[] properties)
             : base(properties)
         {
             ApplyCommand = Command(() => HasSelection, Apply);
+            RefreshTargets();
         }
+
+        public void RefreshTargets()
+        {
+            var selves = Properties.Select(property => property.Item).OfType<IItem>().ToArray();
+            var kept = Properties.SelectMany(Read).OfType<BooleanModifier>().Select(modifier => modifier.TargetId);
+
+            Targets = ItemChoices.Build(selves, kept, shape => shape is Shape3DParameter);
+        }
+
+        public void AdoptLayerTargets()
+        {
+            var pending = Properties
+                .SelectMany(property => Read(property).OfType<BooleanModifier>().Where(modifier => modifier.TargetId.Length == 0 && modifier.TargetLayer > 0).Select(modifier => (Owner: property.Item, Modifier: modifier)))
+                .ToArray();
+
+            if (pending.Length == 0)
+                return;
+
+            Editing(() =>
+            {
+                foreach (var (owner, modifier) in pending)
+                {
+                    if (owner is IItem item && TimelineLookup.Holding(item) is { } timeline && timeline.Items.OfType<ShapeItem>().FirstOrDefault(other => other.Layer == modifier.TargetLayer && Overlaps(other, item)) is { ShapeParameter: Shape3DParameter shape })
+                        modifier.TargetId = shape.ItemId;
+
+                    modifier.TargetLayer = 0;
+                }
+            });
+
+            RefreshTargets();
+        }
+
+        private static bool Overlaps(IItem a, IItem b) => a.Frame < b.Frame + b.Length && b.Frame < a.Frame + a.Length;
 
         public void OpenPicker()
         {

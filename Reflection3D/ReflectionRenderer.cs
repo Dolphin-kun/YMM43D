@@ -53,7 +53,7 @@ namespace Reflection3D
             var shape = mesh.Shape;
             var chosen = Choose(shape, world, normalMatrix, camera, out var leftover);
 
-            var constants = new ReflectionConstants { NormalMatrix = Matrix4x4.Transpose(normalMatrix) };
+            var constants = new ReflectionConstants();
             constants.FillSlots(ReflectionConstants.CubeSlot);
 
             var planarWidth = Math.Max(1, (int)MathF.Ceiling(viewport.Width * look.Quality));

@@ -17,6 +17,9 @@ namespace YMM43D.Player
 
         private readonly RenderSurface3D[] surfaces = [new(), new()];
         private readonly PrivateD2DContext privateContext = new();
+        private readonly ToneMapper toneMapper = new();
+        private readonly FocusBlur focusBlur = new();
+        private readonly AmbientOcclusion ambientOcclusion = new();
         private readonly ID2D1CommandList?[] commandLists = new ID2D1CommandList?[CommandListRetention];
         private readonly ID3D11RenderTargetView?[] previousTargets = new ID3D11RenderTargetView?[1];
 
@@ -39,7 +42,11 @@ namespace YMM43D.Player
             IReadOnlyList<SceneDepthCollector.Occluder> shadowCasters,
             Color4 background,
             Action<Render3DContext> draw,
-            float density = 1f)
+            float density = 1f,
+            float glowReach = 0f,
+            CameraLens lens = default,
+            bool blursItself = false,
+            bool isAtmosphere = false)
         {
             if (width <= 0 || height <= 0)
                 return BuildEmpty(ymmDevices, offset);
@@ -101,13 +108,24 @@ namespace YMM43D.Player
                 try
                 {
                     var lit = SceneShadows.Build(lease.Device, context, lighting ?? SceneLighting.Default, shadowCasters, this, ymmDevices);
+                    var tone = lit.Tone;
+                    var focuses = lens.Blurs && !blursItself && surface.DepthView is not null && focusBlur.Prepare(lease.Device, surface.Size.Width, surface.Size.Height);
+                    var bright = (!tone.IsNeutral || focuses) && toneMapper.Prepare(lease.Device, surface.Size.Width, surface.Size.Height);
+                    var target = bright ? toneMapper.Target! : surface.RenderTargetView;
+                    var shade = isAtmosphere ? null : Occlude(lease.Device, context, view, projection, lit, shadowCasters, ymmDevices, surface.Size, pixelWidth, pixelHeight);
 
-                    context.OMSetRenderTargets(surface.RenderTargetView, surface.DepthStencilView);
-                    context.ClearRenderTargetView(surface.RenderTargetView, background);
+                    context.OMSetRenderTargets(target, surface.DepthStencilView);
+                    context.ClearRenderTargetView(target, background);
                     if (surface.DepthStencilView is not null)
                         context.ClearDepthStencilView(surface.DepthStencilView, DepthStencilClearFlags.Depth, 1f, 0);
 
                     context.RSSetViewport(new Viewport(0, 0, pixelWidth, pixelHeight));
+
+                    if (shade is not null)
+                    {
+                        context.PSSetShaderResource(AmbientOcclusion.Slot, shade);
+                        context.PSSetSampler(AmbientOcclusion.SamplerSlot, RenderStates.For(lease.Device).LinearSampler);
+                    }
 
                     draw(new Render3DContext(lease.Device, context, view, projection, lit)
                     {
@@ -115,7 +133,19 @@ namespace YMM43D.Player
                         SourceDevices = ymmDevices,
                         IsOutput = true,
                         SceneDepth = surface.DepthView,
+                        FarBlur = blursItself && lens.Blurs ? lens.Blur * dense : 0f,
+                        Occlusion = shade is null ? 0f : lit.Occlusion.Strength,
                     }.BindLights());
+
+                    if (shade is not null)
+                        context.PSSetShaderResource(AmbientOcclusion.Slot, null!);
+
+                    if (bright)
+                    {
+                        var focused = focuses ? focusBlur.Apply(context, toneMapper.Scene!, surface.DepthView!, pixelWidth, pixelHeight, projection, lens, dense) : null;
+
+                        toneMapper.Finish(context, surface.RenderTargetView, pixelWidth, pixelHeight, tone, glowReach * dense, focused);
+                    }
 
                     context.Flush();
                 }
@@ -147,6 +177,10 @@ namespace YMM43D.Player
             foreach (var surface in surfaces)
                 surface.Dispose();
 
+            toneMapper.Dispose();
+            focusBlur.Dispose();
+            ambientOcclusion.Dispose();
+
             lock (D2DGate.Sync)
             {
                 for (var i = 0; i < commandLists.Length; i++)
@@ -157,6 +191,37 @@ namespace YMM43D.Player
             }
 
             privateContext.Dispose();
+        }
+
+        private ID3D11ShaderResourceView? Occlude(
+            ID3D11Device device,
+            ID3D11DeviceContext context,
+            in Matrix4x4 view,
+            in Matrix4x4 projection,
+            SceneLighting lit,
+            IReadOnlyList<SceneDepthCollector.Occluder> casters,
+            IGraphicsDevicesAndContext ymmDevices,
+            (int Width, int Height) size,
+            int width,
+            int height)
+        {
+            if (!lit.Occlusion.IsOn || casters.Count == 0 || !ambientOcclusion.Prepare(device, size.Width, size.Height) || ambientOcclusion.Depth is not { } depth)
+                return null;
+
+            context.OMSetRenderTargets([], depth);
+            context.ClearDepthStencilView(depth, DepthStencilClearFlags.Depth, 1f, 0);
+            context.RSSetViewport(new Viewport(0, 0, width, height));
+
+            var render = new Render3DContext(device, context, view, projection, lit)
+            {
+                Scene = casters,
+                SourceDevices = ymmDevices,
+                IsOutput = true,
+            };
+
+            SceneDepthCollector.DrawDepths(render.BindLights(), casters);
+
+            return ambientOcclusion.Gather(context, width, height, projection, lit.Occlusion);
         }
 
         private ID2D1CommandList BuildEmpty(IGraphicsDevicesAndContext ymmDevices, Vector2 offset)

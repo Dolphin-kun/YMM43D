@@ -32,7 +32,7 @@ namespace Reflection3D
             if (!resources.TryGet(render.Device, out var shared))
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
             var surface = Resolve(render.Device, item, time);
 
             DrawBase(render, item, surface, shared);

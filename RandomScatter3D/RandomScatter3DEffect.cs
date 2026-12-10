@@ -64,7 +64,7 @@ namespace RandomScatter3D
         [AnimationSlider("F1", "°/f", 0, 20)]
         public Animation MaxSpin { get; } = new(0, 0, 10000);
 
-        [Display(GroupName = Movement, Name = "端でうすくする", Description = "範囲の端に近づいたものを薄くして、急に現れないようにします")]
+        [Display(GroupName = Movement, Name = "端で薄く", Description = "範囲の端に近づいたものを薄くして、急に現れないようにします")]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation EdgeFade { get; } = new(20, 0, 100);
 

@@ -93,7 +93,7 @@ namespace YMM43D.PreviewTool
             EffectItem or TransitionItem => false,
             GroupItem group => group.IsComposite && SceneDepthCollector.HasSolidEffect(group),
             FrameBufferItem => SceneDepthCollector.HasSolidEffect(item),
-            _ => true,
+            _ => !SceneDepthCollector.StaysFlat(item),
         };
 
         private IEnumerable<Placed> FindProviders(IVideoItem item, GroupFlattening flattening, IGraphicsDevicesAndContext? devices)
@@ -125,7 +125,7 @@ namespace YMM43D.PreviewTool
 
             foreach (var effect in effects)
             {
-                if (effect.IsEnabled
+                if (SceneDepthCollector.IsActive(effect)
                     && effect is I3DProvider provider
                     && SceneDepthCollector.IsPlacedIn3D(item, provider))
                 {

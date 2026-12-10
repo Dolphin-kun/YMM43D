@@ -105,22 +105,6 @@
                         <ColumnDefinition Width="80"/>
                         <ColumnDefinition/>
                     </Grid.ColumnDefinitions>
-                    <Label Style="{StaticResource RowLabel}" Content="つや"/>
-                    <c:AnimationSlider Grid.Column="1" Animation="{Binding Gloss}" StringFormat="F0" Unit="%" DefaultMin="0" DefaultMax="100" BeginEdit="Slider_BeginEdit" EndEdit="Slider_EndEdit"/>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition/>
-                    </Grid.ColumnDefinitions>
-                    <Label Style="{StaticResource RowLabel}" Content="つやの鋭さ"/>
-                    <c:AnimationSlider Grid.Column="1" Animation="{Binding GlossSharpness}" StringFormat="F0" Unit="%" DefaultMin="0" DefaultMax="100" BeginEdit="Slider_BeginEdit" EndEdit="Slider_EndEdit"/>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition/>
-                    </Grid.ColumnDefinitions>
                     <Label Style="{StaticResource RowLabel}" Content="金属っぽさ"/>
                     <c:AnimationSlider Grid.Column="1" Animation="{Binding Metallic}" StringFormat="F0" Unit="%" DefaultMin="0" DefaultMax="100" BeginEdit="Slider_BeginEdit" EndEdit="Slider_EndEdit"/>
                 </Grid>

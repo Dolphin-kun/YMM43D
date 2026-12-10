@@ -39,7 +39,7 @@ namespace YMM43D.Project.Effects.Flat3D
             if (texture is null || !pipelines.TryGet(render.Device, out var pipeline))
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             var world = GetLocalMatrix(time) * item.World;
 

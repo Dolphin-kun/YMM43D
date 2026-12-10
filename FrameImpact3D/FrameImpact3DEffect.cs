@@ -308,7 +308,7 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsFlashEnabled), true)]
         public Animation FlashStrength { get; } = new(100, 0, 1000);
 
-        [Display(GroupName = Flash, Name = "周りを照らす", Description = "光った瞬間だけ、周りの物を照らす光源になります")]
+        [Display(GroupName = Flash, Name = "周囲照明", Description = "光った瞬間だけ、周りの物を照らす光源になります")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(IsFlashEnabled), true)]
         public bool LightsScene { get; set => Set(ref field, value, nameof(LightsScene), nameof(IsLighting)); } = true;

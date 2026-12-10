@@ -9,12 +9,17 @@ namespace YMM43D.Graphics.Materials
     {
         private const string VertexProfile = "vs_5_0";
         private const string PixelProfile = "ps_5_0";
+        private const string DepthDefine = "YMM43D_DEPTH_ONLY";
 
         private readonly DisposeCollector disposer = new();
+        private readonly Func<ID3D11PixelShader> makeDepthShader;
+        private ID3D11PixelShader? depthShader;
 
         public ID3D11VertexShader VertexShader { get; }
 
         public ID3D11PixelShader PixelShader { get; }
+
+        public ID3D11PixelShader DepthShader => depthShader ??= makeDepthShader();
 
         public byte[] VertexShaderBytecode { get; }
 
@@ -41,6 +46,12 @@ namespace YMM43D.Graphics.Materials
             VertexShader = disposer.CollectEx(device.CreateVertexShader(VertexShaderBytecode));
 
             PixelShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Compile(assembly, pixelShader, pixelEntryPoint, PixelProfile, prelude)));
+
+            var depthPrelude = string.IsNullOrEmpty(prelude) ? $"#define {DepthDefine}" : $"#define {DepthDefine}{Environment.NewLine}{prelude}";
+
+            makeDepthShader = ShaderLibrary.Load(assembly, pixelShader).Contains(DepthDefine, StringComparison.Ordinal)
+                ? () => disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Compile(assembly, pixelShader, pixelEntryPoint, PixelProfile, depthPrelude)))
+                : () => PixelShader;
         }
 
         public void Dispose()

@@ -131,7 +131,7 @@ PS_INPUT VSMain(VS_INPUT input)
     }
 
     output.Position = mul(float4(local, 1.0), WorldViewProjection);
-    output.Nrm = mul(float4(SurfaceNormal(input.Cell), 0.0), WorldInverse).xyz;
+    output.Nrm = mul(float4(SurfaceNormal(input.Cell), 0.0), NormalMatrix).xyz;
     output.World = mul(float4(local, 1.0), World).xyz;
     return output;
 }

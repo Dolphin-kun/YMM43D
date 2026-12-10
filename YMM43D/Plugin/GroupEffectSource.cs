@@ -29,7 +29,7 @@ namespace YMM43D.Plugin
 
             foreach (var candidate in owner.VideoEffects ?? [])
             {
-                if (candidate.IsEnabled
+                if (SceneDepthCollector.IsActive(candidate)
                     && candidate is VideoEffect3DBase solid
                     && solid.GetInstance(inputIndex, devices) is { } instance
                     && !ReferenceEquals(instance, self))
@@ -53,7 +53,7 @@ namespace YMM43D.Plugin
                 if (ReferenceEquals(candidate, effect))
                     return found;
 
-                if (candidate.IsEnabled && candidate is VideoEffect3DBase solid)
+                if (SceneDepthCollector.IsActive(candidate) && candidate is VideoEffect3DBase solid)
                     found = solid;
             }
 

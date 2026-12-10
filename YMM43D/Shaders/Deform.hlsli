@@ -69,7 +69,7 @@ PS_IN VSMain(VS_IN input)
     output.Position = mul(float4(here, 1.0), WorldViewProjection);
     output.Color    = input.Color;
     output.Nrm      = mul(
-        float4(dot(turned, turned) > 1e-16 ? normalize(turned) : input.Normal, 0.0), WorldInverse).xyz;
+        float4(dot(turned, turned) > 1e-16 ? normalize(turned) : input.Normal, 0.0), NormalMatrix).xyz;
     output.World    = mul(float4(here, 1.0), World).xyz;
     output.Fade     = DeformFade(input.Position, input.Piece);
     output.TexCoord = input.TexCoord;
@@ -88,7 +88,7 @@ float4 PSMain(PS_IN input) : SV_TARGET
 
     clip(color.a - AlphaCutoff);
 
-    color.rgb = ApplyLight(color.rgb, input.Nrm, input.World);
+    color.rgb = ApplyLight(color.rgb, input.Nrm, input.World, input.Position);
     color.rgb = ApplyFog(color.rgb, input.World);
     color.a *= Opacity;
     return color;
@@ -103,7 +103,7 @@ PS_IN VSMain(VS_IN input)
     PS_IN output;
     output.Position = mul(float4(here, 1.0), WorldViewProjection);
     output.TexCoord = input.TexCoord;
-    output.Nrm      = mul(float4(cross(alongY - here, alongX - here), 0.0), WorldInverse).xyz;
+    output.Nrm      = mul(float4(cross(alongY - here, alongX - here), 0.0), NormalMatrix).xyz;
     output.World    = mul(float4(here, 1.0), World).xyz;
     output.Fade     = DeformFade(input.Position, input.Piece);
     return output;
@@ -117,7 +117,7 @@ float4 PSMain(PS_IN input) : SV_TARGET
 
     clip(color.a - AlphaCutoff);
 
-    color.rgb = ApplyLight(color.rgb, input.Nrm, input.World);
+    color.rgb = ApplyLight(color.rgb, input.Nrm, input.World, input.Position);
     color.rgb = ApplyFog(color.rgb, input.World);
     color.a *= Opacity;
     return color;

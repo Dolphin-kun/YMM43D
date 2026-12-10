@@ -15,8 +15,6 @@ namespace YMM43D.Project.Model
 
         bool IsUnlit { get; }
 
-        SurfaceGloss GetGloss(in FrameContext time);
-
         ModelPaint GetPaint(in FrameContext time);
 
         Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time);
@@ -41,7 +39,6 @@ namespace YMM43D.Project.Model
                 return;
 
             var world = look.GetLocalMatrix(model, item.Time) * item.World;
-            var gloss = look.GetGloss(item.Time);
             var paint = look.GetPaint(item.Time);
 
             var mesh = shared.GetMesh(render.Context, model, look.Tone, look.GetReplacements(model));
@@ -60,7 +57,7 @@ namespace YMM43D.Project.Model
             var scene = render.Lighting?.Mirror ?? SceneMirror.None;
             var wanted = scene.HasImage && (paint.Mirror > 0f || scene.Ambient > 0f);
 
-            var (mirrorView, mirrorLevels) = wanted ? shared.GetMirror(render.Context, scene.Path) : (null, 0f);
+            var (mirrorView, mirrorLevels) = wanted ? SceneImages.Get(render.Device, render.Context, scene.Path) : (null, 0f);
 
             foreach (var (shape, textures, part) in Ordered(mesh.Parts, blends, world, render.GetCameraPosition()))
             {
@@ -72,7 +69,7 @@ namespace YMM43D.Project.Model
                 var cutoff = blend == ModelBlend.Mask ? MathF.Max(sharpness, item.AlphaCutoff) : item.AlphaCutoff;
 
                 var constants = render.CreateConstants(
-                    world, item.Opacity, look.IsUnlit, cutoff, gloss, paint);
+                    world, item.Opacity, look.IsUnlit, cutoff, paint: paint);
 
                 var surface = ModelConstants.Create(
                     part.Surface,
@@ -84,7 +81,9 @@ namespace YMM43D.Project.Model
                         textures.Shade is not null,
                         mirrorView is not null),
                     mirrorLevels,
-                    scene.Ambient);
+                    scene.Ambient,
+                    scene.Turn,
+                    scene.Strength);
 
                 var settings = item.ToDrawSettings(
                     FaceCulling.None, textures.Color ?? shared.GetWhite(render.Context)) with
@@ -155,8 +154,6 @@ namespace YMM43D.Project.Model
 
                 return mesh = new ModelMesh(device, context, model, tint, replacements);
             }
-
-            public (ID3D11ShaderResourceView? View, float Levels) GetMirror(ID3D11DeviceContext context, string path) => images.Get(context, path);
 
             public ID3D11ShaderResourceView? WriteBones(
                 ID3D11DeviceContext context, ModelData model, IReadOnlyList<Matrix4x4>? pose)

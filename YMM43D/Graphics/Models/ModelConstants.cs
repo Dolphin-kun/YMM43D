@@ -23,7 +23,7 @@ namespace YMM43D.Graphics.Models
 
         public readonly record struct Loaded(bool Bump, bool Glow, bool Feel, bool Shade, bool Mirror);
 
-        public static ModelConstants Create(ModelSurface surface, ModelPaint paint, in Loaded loaded, float mirrorLevels, float mirrorAmbient)
+        public static ModelConstants Create(ModelSurface surface, ModelPaint paint, in Loaded loaded, float mirrorLevels, float mirrorAmbient, float mirrorTurn, float mirrorStrength)
         {
             var scale = surface.UvScale * paint.UvScale;
             var offset = surface.UvOffset + paint.UvOffset;
@@ -36,7 +36,7 @@ namespace YMM43D.Graphics.Models
                 Shade = new Vector4(surface.Shade * paint.Shade, loaded.Shade ? 1f : 0f),
                 Feel = new Vector4(surface.Metallic, surface.Roughness, loaded.Feel ? 1f : 0f, 0f),
                 Mirror = new Vector4(loaded.Mirror ? paint.Mirror : 0f, mirrorLevels, mirrorAmbient, loaded.Mirror ? 1f : 0f),
-                Tune = new Vector4(paint.Metallic, paint.Smoothness, 0f, 0f),
+                Tune = new Vector4(paint.Metallic, paint.Smoothness, mirrorTurn, mirrorStrength),
             };
         }
     }

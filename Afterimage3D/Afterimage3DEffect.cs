@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Project;
 
 namespace Afterimage3D
 {
-    [VideoEffect("残像3D", [VideoEffect3DCategories.Preview3D], ["残像", "分身", "軌跡", "モーションブラー", "afterimage", "trail", "motionblur"])]
+    [VideoEffect("残像3D", [VideoEffect3DCategories.Preview3D], ["残像", "モーションブラー", "afterimage", "trail", "motionblur"])]
     public class Afterimage3DEffect : VideoEffect3DBase
     {
         public const int MaxCount = 30;
@@ -35,9 +35,9 @@ namespace Afterimage3D
         [Range(1, MaxCount)]
         public int Count { get; set => Set(ref field, Math.Clamp(value, 1, MaxCount)); } = 5;
 
-        [Display(GroupName = Group, Name = "間隔", Description = "残像どうしの時間の離れ具合")]
-        [AnimationSlider("F2", "秒", 0.01, 1)]
-        public Animation Interval { get; } = new(0.1, 0.01, 100);
+        [Display(GroupName = Group, Name = "間隔", Description = "残像どうしが何フレーム離れているか")]
+        [AnimationSlider("F0", "", 1, 30)]
+        public Animation Interval { get; } = new(3, 1, 10000);
 
         [Display(GroupName = Group, Name = "減衰率", Description = "残像が 1 つ古くなるごとに薄くなる割合")]
         [AnimationSlider("F1", "%", 0, 100)]
@@ -50,6 +50,8 @@ namespace Afterimage3D
         [Display(GroupName = ChildGroup, Name = "", Description = "")]
         [VideoEffectSelector(PropertyEditorSize = PropertyEditorSize.FullWidth)]
         public ImmutableList<IVideoEffect> Effects { get; set => Set(ref field, value); } = [];
+
+        internal PlacementHistory History { get; } = new();
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Afterimage3DProcessor(this, devices));
 

@@ -6,6 +6,8 @@ namespace YMM43D.Commons
     {
         public static ImageArea Unbounded => new(new Vector2(float.NegativeInfinity), new Vector2(float.PositiveInfinity));
 
+        public ImageArea Grown(float by) => new(Min - new Vector2(by), Max + new Vector2(by));
+
         public static ImageArea ForScreen(Vector2 screenSize, in ScreenPlacement placement, float margin)
         {
             if (!float.IsFinite(screenSize.X)

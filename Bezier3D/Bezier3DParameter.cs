@@ -34,7 +34,7 @@ namespace Bezier3D
 
         public bool IsCustomDash => DashStyle == BezierDashStyle.Custom;
 
-        [Display(GroupName = Line, Name = "破線のパターン", Description = "線と空白の長さを、太さの何倍かで「10,2,1,2」のように並べます")]
+        [Display(GroupName = Line, Name = "破線の形", Description = "線と空白の長さを、太さの何倍かで「10,2,1,2」のように並べます")]
         [TextEditor(AcceptsReturn = false)]
         [ShowPropertyEditorWhen(nameof(IsCustomDash), true)]
         public string DashPattern { get; set => Set(ref field, value); } = "10,2,1,2";

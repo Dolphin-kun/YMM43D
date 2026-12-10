@@ -82,9 +82,18 @@ namespace YMM43D.Plugin
         public DrawDescription Update(EffectDescription effectDescription)
         {
             EffectDescription = effectDescription;
+
+            if (owner is IFlatOnly { StaysFlat: true } && Input is { } flat)
+            {
+                Output = flat;
+                return effectDescription.DrawDescription;
+            }
+
             owner?.ReportInput(this, effectDescription.Layer, effectDescription.InputIndex, effectDescription.InputCount);
 
-            BakeInput();
+            if (UsesInput(effectDescription))
+                BakeInput();
+
             FindGroupMemberSolid(effectDescription);
             OnUpdating(effectDescription);
 
@@ -114,7 +123,7 @@ namespace YMM43D.Plugin
             var self = (I3DProvider?)owner ?? this;
             var rendered = renderer.Render(Devices, effectDescription, bounds, world, DrawOutput, out var imageReach, self: self, placement: placement);
 
-            Output = Compose(rendered, effectDescription, (extra, draw) => extra.Render(Devices, effectDescription, bounds, world, draw, out _, self: self, placement: placement));
+            Output = Compose(rendered, effectDescription, (extra, draw, reach) => extra.Render(Devices, effectDescription, reach, world, draw, out _, self: self, placement: placement, setup: renderer.Setup));
 
             SceneRevision.Advance();
 
@@ -123,11 +132,13 @@ namespace YMM43D.Plugin
 
         protected virtual void DrawOutput(in Render3DContext render, DrawContext3D item) => Draw(render, item);
 
-        protected virtual ID2D1Image Compose(ID2D1Image rendered, EffectDescription effectDescription, Func<Output3DRenderer, Draw3DCallback, ID2D1Image> renderAgain) => rendered;
+        protected virtual ID2D1Image Compose(ID2D1Image rendered, EffectDescription effectDescription, Func<Output3DRenderer, Draw3DCallback, WorldBounds, ID2D1Image> renderAgain) => rendered;
 
         protected virtual void OnUpdating(EffectDescription effectDescription)
         {
         }
+
+        protected virtual bool UsesInput(EffectDescription effectDescription) => true;
 
         protected virtual bool TryInheritTransform(out Matrix4x4 local, out Matrix4x4 world)
         {

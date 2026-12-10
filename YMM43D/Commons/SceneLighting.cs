@@ -9,7 +9,9 @@ namespace YMM43D.Commons
         SceneFog fog,
         int shadowResolution = ShadowMapArray.DefaultSize,
         Vector3? ground = null,
-        SceneMirror mirror = default)
+        SceneMirror mirror = default,
+        SceneTone? tone = null,
+        SceneOcclusion occlusion = default)
     {
         public const float DefaultYaw = 20f;
         public const float DefaultPitch = 30f;
@@ -33,6 +35,10 @@ namespace YMM43D.Commons
 
         public int ShadowResolution { get; } = ShadowMapArray.ClampSize(shadowResolution);
 
+        public SceneTone Tone { get; } = tone ?? SceneTone.None;
+
+        public SceneOcclusion Occlusion { get; } = occlusion;
+
         public IReadOnlyList<LightConstants> LightBuffer => lightBuffer ??= [.. Lights.Select(SceneConstants.ToConstants)];
         private LightConstants[]? lightBuffer;
 
@@ -46,7 +52,9 @@ namespace YMM43D.Commons
                 || Fog != other.Fog
                 || Ground != other.Ground
                 || Mirror != other.Mirror
-                || ShadowResolution != other.ShadowResolution)
+                || ShadowResolution != other.ShadowResolution
+                || Tone != other.Tone
+                || Occlusion != other.Occlusion)
             {
                 return false;
             }

@@ -53,7 +53,7 @@ namespace Reflection3D
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation RippleSpeed { get; } = new(30, 0, 1000);
 
-        [Display(GroupName = Drawing, Name = "映り込みの細かさ", Description = "映り込みを描く解像度で、下げると軽くなります")]
+        [Display(GroupName = Drawing, Name = "解像度", Description = "映り込みを描く解像度で、下げると軽くなります")]
         [TextBoxSlider("F0", "%", LeastQuality, MostQuality)]
         [Range(LeastQuality, MostQuality)]
         public int Quality { get; set => Set(ref field, Math.Clamp(value, LeastQuality, MostQuality)); } = MostQuality;

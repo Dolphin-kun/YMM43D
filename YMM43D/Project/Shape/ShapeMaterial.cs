@@ -23,10 +23,6 @@ namespace YMM43D.Project.Shape
 
         public Animation ImageRotation { get; } = new(0, -Limit, Limit);
 
-        public Animation Gloss { get; } = new(0, 0, 1000);
-
-        public Animation GlossSharpness { get; } = new(50, 0, 100);
-
         public Animation Metallic { get; } = new(0, 0, 100);
 
         public Animation Roughness { get; } = new(50, 0, 100);
@@ -40,6 +36,6 @@ namespace YMM43D.Project.Shape
         public Animation NormalStrength { get; } = new(100, 0, Limit);
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [ImageScaleX, ImageScaleY, ImageOffsetX, ImageOffsetY, ImageRotation, Gloss, GlossSharpness, Metallic, Roughness, EmissionStrength, NormalStrength];
+            => [ImageScaleX, ImageScaleY, ImageOffsetX, ImageOffsetY, ImageRotation, Metallic, Roughness, EmissionStrength, NormalStrength];
     }
 }

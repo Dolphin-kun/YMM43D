@@ -68,6 +68,9 @@ namespace YMM43D.PreviewTool.ViewModels
         private float snapStep = SnapGrid.DefaultStep;
         private bool hadSelectedItem;
         private bool couldEditMesh;
+        private bool barPressed;
+        private ModeBarAction? barHover;
+        private GizmoMode baseMode = GizmoMode.Move;
         private bool isEditingMesh;
         private MeshSelection meshSelection = new();
         private Shape3DParameter? hiddenOn;
@@ -159,59 +162,25 @@ namespace YMM43D.PreviewTool.ViewModels
                 var changed = Set(
                     ref field,
                     value,
-                    nameof(Mode),
-                    nameof(IsSelectingMode),
-                    nameof(IsCuttingLoops),
-                    nameof(IsInflating),
-                    nameof(IsMovingMode),
-                    nameof(IsRotatingMode),
-                    nameof(IsScalingMode));
+                    nameof(Mode));
 
                 if (changed)
                     cutEdge = -1;
             }
         }
 
-        public bool IsSelectingMode
+        private void ToggleTool(GizmoMode tool)
         {
-            get => Mode is GizmoMode.Select;
-            set => Choose(value, GizmoMode.Select);
-        }
+            if (Mode == tool)
+            {
+                Mode = baseMode;
+                return;
+            }
 
-        public bool IsCuttingLoops
-        {
-            get => Mode is GizmoMode.LoopCut;
-            set => Choose(value, GizmoMode.LoopCut);
-        }
+            if (Mode is not (GizmoMode.LoopCut or GizmoMode.Inflate))
+                baseMode = Mode;
 
-        public bool IsInflating
-        {
-            get => Mode is GizmoMode.Inflate;
-            set => Choose(value, GizmoMode.Inflate);
-        }
-
-        public bool IsMovingMode
-        {
-            get => Mode is GizmoMode.Move;
-            set => Choose(value, GizmoMode.Move);
-        }
-
-        public bool IsRotatingMode
-        {
-            get => Mode is GizmoMode.Rotate;
-            set => Choose(value, GizmoMode.Rotate);
-        }
-
-        public bool IsScalingMode
-        {
-            get => Mode is GizmoMode.Scale;
-            set => Choose(value, GizmoMode.Scale);
-        }
-
-        private void Choose(bool chosen, GizmoMode wanted)
-        {
-            if (chosen)
-                Mode = wanted;
+            Mode = tool;
         }
 
         public bool IsEditingMesh
@@ -368,7 +337,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 slidesMesh = false;
 
                 if (Mode is GizmoMode.LoopCut or GizmoMode.Inflate)
-                    Mode = GizmoMode.Move;
+                    Mode = baseMode;
             }
 
             if (!wanted)
@@ -1044,6 +1013,7 @@ namespace YMM43D.PreviewTool.ViewModels
             host.UvSheet = UvSheet(width, height);
 
             host.Labels = Labels();
+            host.Bar = BarState();
 
             if (meshSelection.Revision != menuRevision)
             {
@@ -1118,7 +1088,7 @@ namespace YMM43D.PreviewTool.ViewModels
             if (kind is not D3D11Host.MouseEventKind.Wheel)
                 lastMouse = ToVector(position);
 
-            if (ClicksSidebarTab(kind))
+            if (UsesModeBar(kind) || ClicksSidebarTab(kind))
             {
                 RequestRender();
                 return;
@@ -2291,11 +2261,11 @@ namespace YMM43D.PreviewTool.ViewModels
                     return true;
 
                 case PreviewAction.ModeLoopCut:
-                    Mode = GizmoMode.LoopCut;
+                    ToggleTool(GizmoMode.LoopCut);
                     return true;
 
                 case PreviewAction.ModeInflate:
-                    Mode = GizmoMode.Inflate;
+                    ToggleTool(GizmoMode.Inflate);
                     return true;
 
                 case PreviewAction.ModeMove:

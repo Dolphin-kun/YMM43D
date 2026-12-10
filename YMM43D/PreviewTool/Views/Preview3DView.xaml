@@ -14,81 +14,7 @@
              PreviewKeyDown="UserControl_PreviewKeyDown">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/YMM43D;component/PreviewTool/Views/Icons.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-
         <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
-
-        <SolidColorBrush x:Key="ModeInk" Color="#FFECECEC"/>
-
-        <Style x:Key="ModeIcon" TargetType="Path">
-            <Setter Property="Fill" Value="{StaticResource ModeInk}"/>
-            <Setter Property="Stretch" Value="Uniform"/>
-            <Setter Property="Width" Value="15"/>
-            <Setter Property="Height" Value="15"/>
-        </Style>
-
-        <Style x:Key="ModeToggle" TargetType="ToggleButton">
-            <Setter Property="Width" Value="30"/>
-            <Setter Property="Height" Value="30"/>
-            <Setter Property="Margin" Value="0,0,0,5"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Grid>
-                            <Ellipse x:Name="Back"
-                                     Fill="#B2202020"
-                                     Stroke="#40FFFFFF"
-                                     StrokeThickness="1"/>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Back" Property="Stroke" Value="#C0FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Back" Property="Fill" Value="#CCF57C00"/>
-                                <Setter TargetName="Back" Property="Stroke" Value="#FFFFCC80"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.35"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="ModeButton" TargetType="RadioButton">
-            <Setter Property="Width" Value="30"/>
-            <Setter Property="Height" Value="30"/>
-            <Setter Property="Margin" Value="0,0,0,5"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Grid>
-                            <Ellipse x:Name="Back"
-                                     Fill="#B2202020"
-                                     Stroke="#40FFFFFF"
-                                     StrokeThickness="1"/>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Back" Property="Stroke" Value="#C0FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Back" Property="Fill" Value="#CC1E88E5"/>
-                                <Setter TargetName="Back" Property="Stroke" Value="#FF90CAF9"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <Style x:Key="MeshEntry" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
             <Setter Property="Header" Value="{Binding Header}"/>
@@ -132,12 +58,6 @@
         </Style>
 
         <ContextMenu x:Key="MeshPopup" ItemContainerStyle="{StaticResource MeshEntry}"/>
-
-        <Style x:Key="PartButton" TargetType="RadioButton" BasedOn="{StaticResource ModeButton}">
-            <Setter Property="Width" Value="24"/>
-            <Setter Property="Height" Value="24"/>
-            <Setter Property="Margin" Value="3,0,3,4"/>
-        </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid x:Name="RootGrid">
@@ -604,144 +524,13 @@
 
         <Grid Grid.Row="2" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer Grid.Column="0"
-                          VerticalScrollBarVisibility="Hidden"
-                          HorizontalScrollBarVisibility="Disabled"
-                          Focusable="False"
-                          Background="#FF262626">
-            <Border Padding="6,8">
-                <StackPanel VerticalAlignment="Top">
-                <RadioButton Style="{StaticResource ModeButton}"
-                             GroupName="GizmoMode"
-                             IsChecked="{Binding IsSelectingMode, Mode=TwoWay}">
-                    <RadioButton.ToolTip>
-                        <TextBlock>
-                            <Run Text="選ぶ"/><LineBreak/>
-                            <Run Text="ハンドルを出しません。クリックで選び、そのままドラッグで動かします。"/><LineBreak/>
-                            <Run Text="Blender の「ツイーク」と同じです。"/>
-                        </TextBlock>
-                    </RadioButton.ToolTip>
-                    <Path Style="{StaticResource ModeIcon}" Data="{StaticResource SelectIcon}"/>
-                </RadioButton>
+            <ContentControl Grid.Column="0" Content="{Binding D3DHost}"/>
 
-                <RadioButton Style="{StaticResource ModeButton}"
-                             GroupName="GizmoMode"
-                             IsChecked="{Binding IsMovingMode, Mode=TwoWay}">
-                    <RadioButton.ToolTip>
-                        <TextBlock>
-                            <Run Text="動かす"/><LineBreak/>
-                            <Run Text="矢で1軸、矢の間の四角で2軸ぶん動かします。"/>
-                        </TextBlock>
-                    </RadioButton.ToolTip>
-                    <Path Style="{StaticResource ModeIcon}" Data="{StaticResource MoveIcon}"/>
-                </RadioButton>
-
-                <RadioButton Style="{StaticResource ModeButton}"
-                             GroupName="GizmoMode"
-                             IsChecked="{Binding IsRotatingMode, Mode=TwoWay}">
-                    <RadioButton.ToolTip>
-                        <TextBlock>
-                            <Run Text="回す"/><LineBreak/>
-                            <Run Text="輪をドラッグすると、その軸まわりに回ります。"/>
-                        </TextBlock>
-                    </RadioButton.ToolTip>
-                    <Path Style="{StaticResource ModeIcon}" Data="{StaticResource RotateIcon}"/>
-                </RadioButton>
-
-                <RadioButton Style="{StaticResource ModeButton}"
-                             GroupName="GizmoMode"
-                             IsChecked="{Binding IsScalingMode, Mode=TwoWay}">
-                    <RadioButton.ToolTip>
-                        <TextBlock>
-                            <Run Text="大きさを変える"/><LineBreak/>
-                            <Run Text="四角をドラッグすると拡大率が変わります。"/><LineBreak/>
-                            <Run Text="YMM4 の拡大率は1つの値なので、どの軸を掴んでも同じだけ大きくなります。"/>
-                        </TextBlock>
-                    </RadioButton.ToolTip>
-                    <Path Style="{StaticResource ModeIcon}" Data="{StaticResource ScaleIcon}"/>
-                </RadioButton>
-
-                <Border Height="1" Background="#40FFFFFF" Margin="2,4,2,9"/>
-
-                <ToggleButton Style="{StaticResource ModeToggle}"
-                              IsChecked="{Binding IsEditingMesh, Mode=TwoWay}"
-                              IsEnabled="{Binding CanEditMesh}">
-                    <ToggleButton.ToolTip>
-                        <TextBlock>
-                            <Run Text="編集モード"/><LineBreak/>
-                            <Run Text="3Dアイテムを1つだけ選んでいるとき、その形そのものを編集します。"/><LineBreak/>
-                            <Run Text="入れていないときは「オブジェクトモード」で、アイテムごと動かします。"/>
-                        </TextBlock>
-                    </ToggleButton.ToolTip>
-                    <Path Style="{StaticResource ModeIcon}" Data="{StaticResource EditIcon}"/>
-                </ToggleButton>
-
-                <StackPanel Visibility="{Binding IsEditingMesh, Converter={StaticResource VisibleWhenTrue}}">
-                    <RadioButton Style="{StaticResource PartButton}"
-                                 GroupName="MeshPart"
-                                 IsChecked="{Binding EditsVertices, Mode=TwoWay}"
-                                 ToolTip="頂点で選ぶ">
-                        <Path Style="{StaticResource ModeIcon}" Width="12" Height="12"
-                              Data="{StaticResource VertexIcon}"/>
-                    </RadioButton>
-
-                    <RadioButton Style="{StaticResource PartButton}"
-                                 GroupName="MeshPart"
-                                 IsChecked="{Binding EditsEdges, Mode=TwoWay}"
-                                 ToolTip="辺で選ぶ">
-                        <Path Style="{StaticResource ModeIcon}" Width="12" Height="12"
-                              Data="{StaticResource EdgeIcon}"/>
-                    </RadioButton>
-
-                    <RadioButton Style="{StaticResource PartButton}"
-                                 GroupName="MeshPart"
-                                 IsChecked="{Binding EditsFaces, Mode=TwoWay}"
-                                 ToolTip="面で選ぶ">
-                        <Path Style="{StaticResource ModeIcon}" Width="12" Height="12"
-                              Data="{StaticResource FaceIcon}"/>
-                    </RadioButton>
-
-                    <Border Height="1" Background="#40FFFFFF" Margin="2,5,2,9"/>
-
-                    <RadioButton Style="{StaticResource ModeButton}"
-                                 GroupName="GizmoMode"
-                                 IsChecked="{Binding IsCuttingLoops, Mode=TwoWay}">
-                        <RadioButton.ToolTip>
-                            <TextBlock>
-                                <Run Text="ループカット"/><LineBreak/>
-                                <Run Text="切りたいところにカーソルを置くと、黄色い線で切れ目が出ます。"/><LineBreak/>
-                                <Run Text="そこでクリックすると、1 周ぶんの切れ目が入ります。"/><LineBreak/>
-                                <Run Text="続けて Shift+G を押すと、入れた切れ目を滑らせて位置を決められます。"/>
-                            </TextBlock>
-                        </RadioButton.ToolTip>
-                        <Path Style="{StaticResource ModeIcon}" Data="{StaticResource LoopCutIcon}"/>
-                    </RadioButton>
-
-                    <RadioButton Style="{StaticResource ModeButton}"
-                                 GroupName="GizmoMode"
-                                 IsChecked="{Binding IsInflating, Mode=TwoWay}">
-                        <RadioButton.ToolTip>
-                            <TextBlock>
-                                <Run Text="収縮／膨張"/><LineBreak/>
-                                <Run Text="選んでいるところを、面の向きに沿って膨らませたり縮めたりします。"/><LineBreak/>
-                                <Run Text="黄色い丸をドラッグしてください。外へ引くと膨らみ、内へ引くと縮みます。"/>
-                            </TextBlock>
-                        </RadioButton.ToolTip>
-                        <Path Style="{StaticResource ModeIcon}" Data="{StaticResource InflateIcon}"/>
-                    </RadioButton>
-                </StackPanel>
-                </StackPanel>
-            </Border>
-            </ScrollViewer>
-
-            <ContentControl Grid.Column="1" Content="{Binding D3DHost}"/>
-
-            <DockPanel Grid.Column="2" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}">
+            <DockPanel Grid.Column="1" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}">
                 <Thumb DockPanel.Dock="Left" Width="6" Cursor="SizeWE" DragDelta="SidebarEdge_DragDelta" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}">
                     <Thumb.Template>
                         <ControlTemplate TargetType="Thumb">

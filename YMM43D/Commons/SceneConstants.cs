@@ -14,7 +14,8 @@ namespace YMM43D.Commons
             bool unlit = false,
             float alphaCutoff = 0f,
             SurfaceGloss gloss = default,
-            ModelPaint? paint = null)
+            ModelPaint? paint = null,
+            float occlusion = 0f)
         {
             var scene = lighting ?? SceneLighting.Default;
             var fog = scene.Fog;
@@ -26,12 +27,14 @@ namespace YMM43D.Commons
             constants.FogColor = new Vector4(fog.Color, fog.IsEnabled ? fog.Density : 0f);
             constants.Options.Z = fog.Start;
             constants.Options.W = fog.End;
+            constants.Mist = new Vector4(fog.Base, fog.Thickness, fog.Glow, 0f);
             constants.Surface.Y = scene.Lights.Count;
             constants.Surface.Z = gloss.Strength;
             constants.Surface.W = gloss.Power;
             constants.Shading.X = look.ToonSteps;
             constants.Shading.Y = look.ToonShift;
             constants.Shading.Z = look.ToonFeather;
+            constants.Shading.W = occlusion;
             constants.Ground = scene.Ground is { } ground ? new Vector4(ground, 1f) : new Vector4(scene.Ambient, 0f);
 
             return constants;

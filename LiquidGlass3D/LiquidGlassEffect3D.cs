@@ -28,7 +28,7 @@ namespace LiquidGlass3D
         [AnimationSlider("F2", "", 1, 2)]
         public Animation RefractiveIndex { get; } = new(1.5, 1, 4);
 
-        [Display(GroupName = Glass, Name = "向こうまでの距離", Description = "ガラスの向こうの物までのおおよその距離")]
+        [Display(GroupName = Glass, Name = "奥行き", Description = "ガラスの向こうの物までのおおよその距離")]
         [AnimationSlider("F0", "px", 0, 1000)]
         public Animation Distance { get; } = new(300, 0, 100000);
 

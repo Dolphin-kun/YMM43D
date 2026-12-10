@@ -18,7 +18,7 @@ namespace YMM43D.Project.Tachie
         private const string Rotation = "向き";
         private const string Parts = "ボーン";
 
-        [Display(GroupName = Move, Name = "動きのファイル", Description = "モデルとは別のファイルに入っている動きを使います")]
+        [Display(GroupName = Move, Name = "モーション", Description = "モデルとは別のファイルに入っている動きを使います")]
         [FileSelector(FileGroupType.None, CustomFilterName = "動き", CustomFilterValue = "*.fbx;*.gltf;*.glb;*.vrm;*.vrma;*.vmd;*.pmx")]
         [ShowPropertyEditorWhen(nameof(HasBones), true)]
         public string MotionFile { get; set => Set(ref field, value ?? string.Empty, nameof(MotionFile), nameof(HasMotion)); } = string.Empty;

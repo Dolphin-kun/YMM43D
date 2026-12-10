@@ -12,7 +12,7 @@ using YukkuriMovieMaker.Commons;
 namespace YMM43D.Project.Shape
 {
     internal sealed class Shape3DSource(IGraphicsDevicesAndContext devices, Shape3DParameter parameter)
-        : Shape3DSourceBase(devices), I3DGeometrySource, I3DSnapshot
+        : Shape3DSourceBase(devices), I3DGeometrySource, I3DSnapshot, I3DInstancing
     {
         private readonly Shape3DParameter parameter = parameter;
         private readonly DeviceResourceCache<SolidResources> resources = new(device => new SolidResources(device));

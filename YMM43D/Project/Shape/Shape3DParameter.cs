@@ -204,7 +204,7 @@ namespace YMM43D.Project.Shape
         [ShowPropertyEditorWhen(nameof(IsCustom), false)]
         public bool AutoSmooth { get; set => Set(ref field, value, nameof(AutoSmooth), nameof(ShowsSmoothAngle)); }
 
-        [Display(GroupName = Paint, Name = "スムーズの角度", Description = "これより緩く折れた辺はなめらかに、きつく折れた辺は硬く見せます")]
+        [Display(GroupName = Paint, Name = "スムーズ角度", Description = "これより緩く折れた辺はなめらかに、きつく折れた辺は硬く見せます")]
         [TextBoxSlider("F0", "°", 0, 180)]
         [ShowPropertyEditorWhen(nameof(ShowsSmoothAngle), true)]
         public double SmoothAngle { get; set => Set(ref field, Math.Clamp(value, 0, 180)); } = 30;
@@ -407,7 +407,7 @@ namespace YMM43D.Project.Shape
 
         internal bool UsesEditedGeometry => HasMesh || (!IsCustom && (AutoSmooth || Modifiers.Any(modifier => modifier.IsEnabled)));
 
-        internal Func<int, BooleanTarget?>? Targets { get; set; }
+        internal Func<string, int, BooleanTarget?>? Targets { get; set; }
 
         internal void AimTargets(TimelineItemSourceDescription description)
             => Targets = Modifiers.Any(modifier => modifier is BooleanModifier { IsEnabled: true }) ? BooleanTargets.Resolve(description, this) : null;

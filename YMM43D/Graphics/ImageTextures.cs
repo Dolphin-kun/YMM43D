@@ -7,14 +7,16 @@ namespace YMM43D.Graphics
     {
         private const int MaxKept = 32;
 
-        private readonly List<(ModelImage Image, ID3D11Texture2D Texture, ID3D11ShaderResourceView View, int Levels)> kept = [];
+        private readonly List<(object Image, ID3D11Texture2D Texture, ID3D11ShaderResourceView View, int Levels)> kept = [];
 
         private ID3D11Texture2D? whiteTexture;
         private ID3D11ShaderResourceView? white;
 
         public (ID3D11ShaderResourceView? View, float Levels) Get(ID3D11DeviceContext context, string? path)
         {
-            if (string.IsNullOrWhiteSpace(path) || ModelLibrary.FindImage(path) is not { } image)
+            object? image = RadianceImage.IsRadiance(path) ? ModelLibrary.FindRadiance(path) : ModelLibrary.FindImage(path);
+
+            if (image is null)
                 return (null, 0f);
 
             var at = kept.FindIndex(one => ReferenceEquals(one.Image, image));
@@ -29,7 +31,9 @@ namespace YMM43D.Graphics
                 return (found.View, found.Levels);
             }
 
-            if (ModelTexture.Create(device, context, image) is not { } made)
+            var created = image is RadianceImage bright ? ModelTexture.Create(device, context, bright) : ModelTexture.Create(device, context, (ModelImage)image);
+
+            if (created is not { } made)
                 return (null, 0f);
 
             kept.Add((image, made.Texture, made.View, made.Levels));

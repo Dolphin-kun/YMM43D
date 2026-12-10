@@ -31,7 +31,7 @@ namespace PixelPoints3D
             if (texture is null)
                 return;
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             if (!TryGetSize(out var sizePixels, out var offsetPixels))
                 return;
