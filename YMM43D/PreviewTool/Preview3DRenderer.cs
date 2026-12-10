@@ -33,6 +33,7 @@ namespace YMM43D.PreviewTool
         private static readonly GizmoHandle[] ScreenTurnHandle = [GizmoHandle.RotateZ];
 
         private readonly GridRenderer grid = new();
+        private readonly ToneMapper toneMapper = new();
         private readonly CameraGizmoRenderer cameraGizmo = new();
         private readonly MarkerRenderer markers = new();
         private readonly TransformGizmoRenderer transformGizmo = new();
@@ -153,7 +154,7 @@ namespace YMM43D.PreviewTool
             if (MeshEdit is { } shownMesh)
             {
                 var (right, up) = LocalScreenAxes(shownMesh.ToWorld, viewPose);
-                var overlay = new MeshOverlay(right, up, scene.CutEdge, scene.ShowsInflateHandle, scene.XRay, scene.MeshRevision);
+                var overlay = new MeshOverlay(right, up, scene.CutEdge, scene.ShowsInflateHandle, scene.XRay, scene.MeshRevision, scene.WeightBone);
 
                 meshFrame = new MeshFrame(shownMesh.ToWorld, shownMesh.Mesh, scene.MeshSelection.Copy(), overlay);
 
@@ -221,12 +222,21 @@ namespace YMM43D.PreviewTool
             var entries = Entries(scene);
             var casters = Casters(entries);
 
-            context.OMSetRenderTargets(renderTarget, depthStencil);
+            var tone = scene.Lighting.Tone;
+            var bright = !tone.IsNeutral && PrepareTone(device, renderTarget);
+            var sceneTarget = bright ? toneMapper.Target! : renderTarget;
+            var pixelWidth = (int)MathF.Ceiling(frame.Width * frame.PixelScale);
+            var pixelHeight = (int)MathF.Ceiling(frame.Height * frame.PixelScale);
+
             context.ClearRenderTargetView(renderTarget, BackgroundColor);
+            context.OMSetRenderTargets(sceneTarget, depthStencil);
+
+            if (bright)
+                context.ClearRenderTargetView(sceneTarget, new Color4(0f, 0f, 0f, 0f));
             context.ClearDepthStencilView(depthStencil, DepthStencilClearFlags.Depth, 1f, 0);
             context.RSSetViewport(new Viewport(0, 0, frame.Width * frame.PixelScale, frame.Height * frame.PixelScale));
 
-            var lit = SceneShadows.Build(device, context, scene.Lighting, casters, this);
+            var lit = SceneShadows.Build(device, context, scene.Lighting, casters, this, forPreview: true);
 
             var render = new Render3DContext(device, context, viewPose.ViewMatrix, frame.Projection, lit)
             {
@@ -256,6 +266,13 @@ namespace YMM43D.PreviewTool
             finally
             {
                 RenderStates.IsMeshMode = false;
+            }
+
+            if (bright)
+            {
+                toneMapper.Finish(context, renderTarget, pixelWidth, pixelHeight, tone, tone.GlowReach(pixelHeight), over: true);
+                context.OMSetRenderTargets(renderTarget, depthStencil);
+                context.RSSetViewport(new Viewport(0, 0, frame.Width * frame.PixelScale, frame.Height * frame.PixelScale));
             }
 
             boneRenderer.Draw(render, frame.Bones, scene.SelectedBone);
@@ -1028,7 +1045,7 @@ namespace YMM43D.PreviewTool
                     continue;
 
                 if (cast.IntersectBox(target.Bounds, target.World) is { } distance)
-                    hits.Add((distance, target));
+                    hits.Add((target.Provider is I3DBackdrop ? float.MaxValue : distance, target));
             }
 
             hits.Sort((left, right) => left.Distance.CompareTo(right.Distance));
@@ -1137,9 +1154,19 @@ namespace YMM43D.PreviewTool
             pickDeviceKey = nint.Zero;
         }
 
+        private bool PrepareTone(ID3D11Device device, ID3D11RenderTargetView renderTarget)
+        {
+            using var resource = renderTarget.Resource;
+            using var texture = resource.QueryInterface<ID3D11Texture2D>();
+            var description = texture.Description;
+
+            return toneMapper.Prepare(device, (int)description.Width, (int)description.Height);
+        }
+
         public void Dispose()
         {
             ReleasePickSurface();
+            toneMapper.Dispose();
 
             grid.Dispose();
             cameraGizmo.Dispose();

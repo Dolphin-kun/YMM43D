@@ -30,11 +30,8 @@ float3 WorldAt(float2 screen, float depth)
     return placed.xyz / (abs(placed.w) > 1e-6 ? placed.w : 1e-6);
 }
 
-bool Crosses(float3 from, float3 along, out float enter, out float leave)
+bool Crosses(float3 start, float3 step, out float enter, out float leave)
 {
-    float3 start = mul(float4(from, 1.0), BoxInverse).xyz;
-    float3 step = mul(float4(along, 0.0), BoxInverse).xyz;
-
     enter = 0.0;
     leave = 1e9;
 
@@ -61,9 +58,9 @@ bool Crosses(float3 from, float3 along, out float enter, out float leave)
     return leave > enter;
 }
 
-float Softness(float3 world)
+float Softness(float3 inside)
 {
-    float3 away = abs(mul(float4(world, 1.0), BoxInverse).xyz) * 2.0;
+    float3 away = abs(inside) * 2.0;
 
     if (any(away > 1.0))
         return 0.0;
@@ -97,7 +94,9 @@ float Scatter(float aligned)
     float gg = g * g;
     float under = 1.0 + gg - 2.0 * g * aligned;
 
-    return (1.0 - gg) / (4.0 * 3.14159265 * pow(max(under, 1e-4), 1.5));
+    float bend = max(under, 1e-4);
+
+    return (1.0 - gg) / (4.0 * 3.14159265 * bend * sqrt(bend));
 }
 
 float4 main(PS_INPUT input) : SV_Target
@@ -119,7 +118,10 @@ float4 main(PS_INPUT input) : SV_Target
     float enter;
     float leave;
 
-    if (!Crosses(eye, look, enter, leave))
+    float3 boxEye = mul(float4(eye, 1.0), BoxInverse).xyz;
+    float3 boxLook = mul(float4(look, 0.0), BoxInverse).xyz;
+
+    if (!Crosses(boxEye, boxLook, enter, leave))
         discard;
 
     float from = max(enter, 0.0);
@@ -135,26 +137,37 @@ float4 main(PS_INPUT input) : SV_Target
 
     float3 gathered = float3(0.0, 0.0, 0.0);
 
-    for (int step = 0; step < steps; step++)
+    for (int i = 0; i < count; i++)
     {
-        float3 world = eye + look * (start + span * step);
-        float held = Softness(world);
+        Light light = Lights[i];
 
-        if (held <= 0.002)
-            continue;
+        bool placed = light.Vector.w > 0.5;
+        float level = Scatter(dot(look, light.Vector.xyz));
+        float glowReach = max(light.Color.a * 0.25, 1e-4);
+        float total = 0.0;
 
-        for (int i = 0; i < count; i++)
+        for (int step = 0; step < steps; step++)
         {
-            Light light = Lights[i];
+            float along = start + span * step;
+            float held = Softness(boxEye + boxLook * along);
 
-            float3 toLight = light.Vector.xyz;
+            if (held <= 0.002)
+                continue;
+
+            float3 world = eye + look * along;
             float fade = 1.0;
+            float spread = level;
 
-            if (light.Vector.w > 0.5)
+            if (placed)
+            {
+                float3 toLight;
                 fade = LightFalloff(light, world, toLight);
 
-            if (fade <= 0.0)
-                continue;
+                if (fade <= 0.0)
+                    continue;
+
+                spread = Scatter(dot(look, toLight));
+            }
 
             float lit = Reaches(light, world);
 
@@ -163,15 +176,13 @@ float4 main(PS_INPUT input) : SV_Target
 
             float share = fade * lit * held;
 
-            gathered += light.Color.rgb * share * Scatter(dot(-look, -toLight));
+            total += share * spread;
 
-            if (Bloom > 0.0 && light.Vector.w > 0.5)
-            {
-                float away = length(light.Vector.xyz - world);
-
-                gathered += light.Color.rgb * exp(-away / max(light.Color.a * 0.25, 1e-4)) * share * Bloom;
-            }
+            if (Bloom > 0.0 && placed)
+                total += exp(-length(light.Vector.xyz - world) / glowReach) * share * Bloom;
         }
+
+        gathered += light.Color.rgb * total;
     }
 
     float3 color = gathered * span * Thickness * Tint.rgb * Fade;

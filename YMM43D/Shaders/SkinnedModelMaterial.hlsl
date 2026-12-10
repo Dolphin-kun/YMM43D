@@ -37,21 +37,21 @@ float4 Blend(float4 value, uint4 indices, float4 weights)
          + weights.w * ApplyBone(value, Bones[indices.w]);
 }
 
-MODEL_PS VSMain(MODEL_IN_SKINNED input)
+MODEL_PS VSMain(MODEL_IN_SKINNED input, uint instance : SV_InstanceID)
 {
     float3 shaped = input.Pos + Morphs[input.Id].xyz;
 
     float total = input.Wgt.x + input.Wgt.y + input.Wgt.z + input.Wgt.w;
 
     if (total <= 0.0001)
-        return MakeModelVertex(shaped, input.Col, input.Tex, input.Nrm, input.Tan);
+        return MakeModelVertex(shaped, input.Col, input.Tex, input.Nrm, input.Tan, instance);
 
     float3 position = Blend(float4(shaped, 1.0), input.Idx, input.Wgt).xyz;
     float3 normal = Blend(float4(input.Nrm, 0.0), input.Idx, input.Wgt).xyz;
     float3 tangent = Blend(float4(input.Tan.xyz, 0.0), input.Idx, input.Wgt).xyz;
 
     return MakeModelVertex(
-        position, input.Col, input.Tex, normal, float4(tangent, input.Tan.w));
+        position, input.Col, input.Tex, normal, float4(tangent, input.Tan.w), instance);
 }
 
 float4 PSMain(MODEL_PS input) : SV_TARGET

@@ -6,7 +6,23 @@ namespace YMM43D.Graphics.Models
 {
     public static class ModelImageDecoder
     {
-        public static ModelImage Decode(Stream stream)
+        public static ModelImage Decode(byte[] data)
+        {
+            try
+            {
+                using var stream = new MemoryStream(data, writable: false);
+
+                return DecodeKnown(stream);
+            }
+            catch (Exception error) when (error is NotSupportedException or FileFormatException)
+            {
+                return TgaImage.Decode(data) ?? throw new NotSupportedException("画像の形式に対応していません。", error);
+            }
+        }
+
+        public static ModelImage DecodeFile(string path) => Decode(File.ReadAllBytes(path));
+
+        private static ModelImage DecodeKnown(Stream stream)
         {
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
 
@@ -20,18 +36,6 @@ namespace YMM43D.Graphics.Models
             converted.CopyPixels(pixels, width * 4, 0);
 
             return new ModelImage(width, height, pixels);
-        }
-
-        public static ModelImage Decode(byte[] data)
-        {
-            using var stream = new MemoryStream(data, writable: false);
-            return Decode(stream);
-        }
-
-        public static ModelImage DecodeFile(string path)
-        {
-            using var stream = File.OpenRead(path);
-            return Decode(stream);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Numerics;
 using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
@@ -23,6 +24,31 @@ namespace Curve3D
             AxisRadians = float.DegreesToRadians(effect.AxisAngle.GetFloat(time)),
             Anchor = effect.Anchor.GetFloat(time) / 100f - 0.5f,
         };
+
+        protected override Vector3 Bend(in CurveConstants constants, Vector3 local, Vector3 piece)
+        {
+            var turned = DeformMath.Turn(new Vector2(local.X, local.Y), -constants.AxisRadians);
+            var p = new Vector3(turned.X - constants.Anchor, turned.Y, local.Z);
+
+            if (MathF.Abs(constants.BendRadians) > 1e-4f)
+            {
+                var radius = 1f / constants.BendRadians;
+                var angle = p.X * constants.BendRadians;
+
+                p = new Vector3(radius * MathF.Sin(angle), p.Y, p.Z + radius * (1f - MathF.Cos(angle)));
+            }
+
+            if (MathF.Abs(constants.TwistRadians) > 1e-4f)
+            {
+                var twisted = DeformMath.Turn(new Vector2(p.X, p.Z), p.Y * constants.TwistRadians);
+
+                p = new Vector3(twisted.X, p.Y, twisted.Y);
+            }
+
+            var back = DeformMath.Turn(new Vector2(p.X + constants.Anchor, p.Y), constants.AxisRadians);
+
+            return new Vector3(back.X, back.Y, p.Z);
+        }
 
         protected override DeformExtent GetExtent(in FrameContext time)
         {

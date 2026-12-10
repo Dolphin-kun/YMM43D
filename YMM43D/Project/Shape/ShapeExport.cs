@@ -346,7 +346,9 @@ namespace YMM43D.Project.Shape
                 text.AppendLine();
                 text.AppendLine($"newmtl {names[s]}");
                 text.AppendLine(Invariant, $"Kd {slot.Color.X:R} {slot.Color.Y:R} {slot.Color.Z:R}");
-                text.AppendLine(Invariant, $"Ks {slot.Gloss:R} {slot.Gloss:R} {slot.Gloss:R}");
+                var shine = Vector3.Lerp(new Vector3(0.04f), new Vector3(slot.Color.X, slot.Color.Y, slot.Color.Z), slot.Metallic);
+
+                text.AppendLine(Invariant, $"Ks {shine.X:R} {shine.Y:R} {shine.Z:R}");
                 text.AppendLine(Invariant, $"Ns {(1f - slot.Roughness) * 1000f:R}");
                 text.AppendLine(Invariant, $"Ke {slot.Glow.X:R} {slot.Glow.Y:R} {slot.Glow.Z:R}");
                 text.AppendLine(Invariant, $"Pm {slot.Metallic:R}");

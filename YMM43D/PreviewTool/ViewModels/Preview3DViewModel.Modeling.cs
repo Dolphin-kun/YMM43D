@@ -308,6 +308,75 @@ namespace YMM43D.PreviewTool.ViewModels
 
         public void SeparateSidebarEdit() => SeparateHistory();
 
+        private ModeBarState BarState() => new(Mode, isEditingMesh, CanEditMesh, meshSelection.Part, barHover);
+
+        private bool UsesModeBar(D3D11Host.MouseEventKind kind)
+        {
+            var layout = ModeBar.Layout(BarState());
+            var hover = layout.Hit(lastMouse)?.Action;
+
+            if (kind is D3D11Host.MouseEventKind.Move && hover != barHover)
+            {
+                barHover = hover;
+                RequestRender();
+            }
+
+            if (barPressed)
+            {
+                if (kind is D3D11Host.MouseEventKind.Up)
+                    barPressed = false;
+
+                return kind is D3D11Host.MouseEventKind.Move or D3D11Host.MouseEventKind.Up;
+            }
+
+            if (kind is not D3D11Host.MouseEventKind.Down || !layout.Covers(lastMouse))
+                return false;
+
+            barPressed = true;
+
+            if (layout.Hit(lastMouse) is { IsEnabled: true } button)
+                Press(button.Action);
+
+            return true;
+        }
+
+        private void Press(ModeBarAction action)
+        {
+            switch (action)
+            {
+                case ModeBarAction.Select:
+                    Mode = GizmoMode.Select;
+                    break;
+                case ModeBarAction.Move:
+                    Mode = GizmoMode.Move;
+                    break;
+                case ModeBarAction.Rotate:
+                    Mode = GizmoMode.Rotate;
+                    break;
+                case ModeBarAction.Scale:
+                    Mode = GizmoMode.Scale;
+                    break;
+                case ModeBarAction.Edit:
+                    IsEditingMesh = !isEditingMesh;
+                    break;
+                case ModeBarAction.Vertices:
+                    EditsVertices = true;
+                    break;
+                case ModeBarAction.Edges:
+                    EditsEdges = true;
+                    break;
+                case ModeBarAction.Faces:
+                    EditsFaces = true;
+                    break;
+                case ModeBarAction.LoopCut:
+                    ToggleTool(GizmoMode.LoopCut);
+                    break;
+                case ModeBarAction.Inflate:
+                    ToggleTool(GizmoMode.Inflate);
+                    break;
+            }
+        }
+
         private bool ClicksSidebarTab(D3D11Host.MouseEventKind kind)
         {
             if (kind is not D3D11Host.MouseEventKind.Down || !SidebarTab.Contains(lastMouse, renderer.View.Width))
@@ -336,6 +405,12 @@ namespace YMM43D.PreviewTool.ViewModels
             sidebar.MaterialChosen += ChooseMaterial;
             sidebar.WeightAssigned += AssignWeight;
             sidebar.WeightChosen += ChooseWeighted;
+            sidebar.WeightsRebuilt += RebuildWeights;
+            sidebar.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(EditSidebar.BoneIndex) or nameof(EditSidebar.ShowsWeights))
+                    RequestRender();
+            };
             sidebar.KeyChosen += ChooseShapeKey;
             sidebar.UvMoved += MoveUvsTo;
             uvEditor.Committed += StoreUvs;
@@ -350,6 +425,17 @@ namespace YMM43D.PreviewTool.ViewModels
 
             SeparateHistory();
             edit.Parameter.SetWeights(vertices, bone, weight);
+            Refresh();
+            SeparateHistory();
+        }
+
+        private void RebuildWeights()
+        {
+            if (!isEditingMesh || renderer.MeshEdit is not { } edit || edit.Item.IsLocked)
+                return;
+
+            SeparateHistory();
+            edit.Parameter.AutoWeights();
             Refresh();
             SeparateHistory();
         }

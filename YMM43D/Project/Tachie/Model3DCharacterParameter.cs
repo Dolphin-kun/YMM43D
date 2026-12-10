@@ -145,7 +145,7 @@ namespace YMM43D.Project.Tachie
         [TextBoxSlider("F0", "ms", 0, 150)]
         public double MouthSmooth { get; set => Set(ref field, Math.Clamp(value, 0, 1000)); } = 45;
 
-        [Display(GroupName = Blink, Name = "まばたきの表情", Description = "まばたきに使う表情")]
+        [Display(GroupName = Blink, Name = "まばたき", Description = "まばたきに使う表情")]
         [ExpressionSelector]
         public string BlinkExpression { get; set => Set(ref field, value ?? string.Empty); } = "Blink";
 
@@ -153,7 +153,7 @@ namespace YMM43D.Project.Tachie
         [TextBoxSlider("F1", "秒", 1, 15)]
         public double BlinkInterval { get; set => Set(ref field, Math.Clamp(value, 0.2, 60)); } = 4;
 
-        [Display(GroupName = Blink, Name = "閉じている時間", Description = "まばたきで目を閉じている長さ")]
+        [Display(GroupName = Blink, Name = "閉じる長さ", Description = "まばたきで目を閉じている長さ")]
         [TextBoxSlider("F2", "秒", 0.05, 0.5)]
         public double BlinkLength { get; set => Set(ref field, Math.Clamp(value, 0.02, 2)); } = 0.15;
     }

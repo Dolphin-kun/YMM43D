@@ -4,7 +4,7 @@ cbuffer SceneConstants : register(b0)
 {
     matrix WorldViewProjection;
     matrix World;
-    matrix WorldInverse;
+    matrix NormalMatrix;
     float4 CameraPosition;
     float4 Ambient;
     float4 FogColor;
@@ -16,7 +16,6 @@ cbuffer SceneConstants : register(b0)
 
 cbuffer ReflectionConstants : register(b1)
 {
-    matrix NormalMatrix;
     matrix PlaneInverse[3];
     matrix FaceViewProjection[6];
     matrix FaceInverse[6];

@@ -10,7 +10,7 @@ using YukkuriMovieMaker.Project;
 
 namespace Outline3D
 {
-    [VideoEffect("縁取り3D", ["3D"], ["縁取り", "ふちどり", "アウトライン", "ボーダー", "outline", "border"])]
+    [VideoEffect("縁取り3D", [VideoEffect3DCategories.Preview3D], ["縁取り", "ふちどり", "アウトライン", "ボーダー", "outline", "border"])]
     public sealed class Outline3DEffect : VideoEffect3DBase
     {
         private const string Outline = "縁取り3D";

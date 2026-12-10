@@ -73,7 +73,7 @@ namespace YMM43D.PreviewTool
                 ("", null, null, null),
                 ("スムーズで陰影", MeshOperation.ShadeSmooth, null, "選んだ面（選んでいなければ全体）を、角の目立たないなめらかな陰影にします。"),
                 ("フラットで陰影", MeshOperation.ShadeFlat, null, "選んだ面（選んでいなければ全体）を、面ごとに平らな陰影にします。"),
-                ("自動スムーズで陰影", MeshOperation.ShadeAutoSmooth, null, "なめらかな陰影にしたうえで、きつく折れた辺だけを硬く残します。角度は「色」欄の「スムーズの角度」で変えます。"),
+                ("自動スムーズで陰影", MeshOperation.ShadeAutoSmooth, null, "なめらかな陰影にしたうえで、きつく折れた辺だけを硬く残します。角度は「色」欄の「スムーズ角度」で変えます。"),
             ],
             [MeshMenu.Normal] =
             [

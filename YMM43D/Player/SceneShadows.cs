@@ -24,6 +24,7 @@ namespace YMM43D.Player
         ];
 
         private static readonly DeviceResourceCache<ShadowCache> caches = new(_ => new ShadowCache());
+        private static readonly DeviceResourceCache<ShadowCache> previewCaches = new(_ => new ShadowCache());
 
         public static SceneLighting Build(
             ID3D11Device device,
@@ -31,14 +32,15 @@ namespace YMM43D.Player
             SceneLighting lighting,
             IReadOnlyList<SceneDepthCollector.Occluder> casters,
             object requester,
-            IGraphicsDevicesAndContext? sourceDevices = null)
+            IGraphicsDevicesAndContext? sourceDevices = null,
+            bool forPreview = false)
         {
             if (casters.Count == 0 || !WantsShadow(lighting.Lights))
                 return lighting;
 
             var lights = lighting.Lights;
-            var maps = ShadowMapArray.For(device, lighting.ShadowResolution, CountSlices(lights));
-            var cache = caches.Get(device);
+            var maps = ShadowMapArray.For(device, lighting.ShadowResolution, CountSlices(lights), forPreview);
+            var cache = (forPreview ? previewCaches : caches).Get(device);
 
             if (cache.TryReuse(lighting, casters, maps, requester) is { } reused)
             {
@@ -118,7 +120,7 @@ namespace YMM43D.Player
 
             maps.Bind(context);
 
-            var built = new SceneLighting(placed, lighting.Ambient, lighting.Fog, lighting.ShadowResolution, lighting.Ground, lighting.Mirror);
+            var built = new SceneLighting(placed, lighting.Ambient, lighting.Fog, lighting.ShadowResolution, lighting.Ground, lighting.Mirror, lighting.Tone, lighting.Occlusion);
 
             cache.Remember(lighting, casters, maps, built, requester);
 
@@ -268,7 +270,7 @@ namespace YMM43D.Player
 
         private sealed class ShadowCache : IDisposable
         {
-            private readonly HashSet<object> served = new(ReferenceEqualityComparer.Instance);
+            private readonly HashSet<object> served = [with(ReferenceEqualityComparer.Instance)];
 
             private SceneLighting? source;
             private SceneDepthCollector.Occluder[] casters = [];

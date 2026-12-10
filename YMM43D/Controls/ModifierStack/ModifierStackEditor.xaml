@@ -221,8 +221,8 @@
                         <ColumnDefinition Width="80"/>
                         <ColumnDefinition/>
                     </Grid.ColumnDefinitions>
-                    <Label Style="{StaticResource RowLabel}" Content="相手のレイヤー"/>
-                    <c:TextBoxSlider Grid.Column="1" Value="{Binding TargetLayer, Mode=TwoWay}" Unit="" IsUnitVisible="False" StringFormat="F0" Delta="1" Min="0" Max="100" DefaultMin="0" DefaultMax="100" BeginEdit="Slider_BeginEdit" EndEdit="Slider_EndEdit"/>
+                    <Label Style="{StaticResource RowLabel}" Content="相手"/>
+                    <ComboBox VerticalContentAlignment="Center" Grid.Column="1" ItemsSource="{Binding DataContext.Targets, RelativeSource={RelativeSource AncestorType=UserControl}}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding TargetId}" DropDownOpened="Targets_DropDownOpened"/>
                 </Grid>
             </StackPanel>
         </DataTemplate>

@@ -6,12 +6,15 @@ namespace YMM43D.Graphics.Models
     public static class ModelLibrary
     {
         private const int MaxCached = 8;
+        private const int MaxRadiance = 2;
 
         private static readonly Lock gate = new();
 
         private static readonly List<(string Key, ModelData? Model)> cache = [];
 
         private static readonly List<(string Key, ModelImage? Image)> imageCache = [];
+
+        private static readonly List<(string Key, RadianceImage? Image)> radianceCache = [];
 
         public static bool IsSupported(string? path)
             => Path.GetExtension(path ?? string.Empty).ToLowerInvariant()
@@ -96,6 +99,27 @@ namespace YMM43D.Graphics.Models
             }
 
             return value;
+        }
+
+        public static RadianceImage? FindRadiance(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            return Cached(radianceCache, path, MaxRadiance, TryLoadRadiance);
+        }
+
+        private static RadianceImage? TryLoadRadiance(string path)
+        {
+            try
+            {
+                return RadianceImage.Decode(File.ReadAllBytes(path));
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError($"[YMM43D] 画像 {path} を読み込めませんでした。{error.Message}");
+                return null;
+            }
         }
 
         private static ModelImage? TryLoadImage(string path)

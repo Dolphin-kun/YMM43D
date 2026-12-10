@@ -9,7 +9,7 @@ namespace YMM43D.Graphics.Models
 {
     public static class ObjModelLoader
     {
-        private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif"];
+        private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".gif"];
 
         private static readonly Lazy<Encoding> ShiftJis = new(() =>
         {

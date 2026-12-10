@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Windows.Input;
+using YMM43D.PreviewTool;
+using YMM43D.Project.Model;
 using YMM43D.Project.Shape;
 using YukkuriMovieMaker.Commons;
 
@@ -11,12 +13,22 @@ namespace YMM43D.Controls.ShapeBones
 
         public ICommand AutoWeightsCommand { get; }
 
+        public ICommand AssignWeightCommand { get; }
+
+        public ICommand SelectWeightCommand { get; }
+
+        public ICommand RemoveWeightCommand { get; }
+
         public IReadOnlyList<NamedChoice<string>> ParentChoices => [new(string.Empty, "なし"), .. Items.Select(bone => new NamedChoice<string>(bone.Name, bone.Name))];
 
         public ShapeBonesEditorViewModel(ItemProperty[] properties)
             : base(properties)
         {
             AutoWeightsCommand = Command(() => Items.Count > 0, () => Change(parameter => parameter.AutoWeights(), SelectedIndex));
+            AssignWeightCommand = Command(() => CanWeigh(sidebar => sidebar.HasSelection), () => Weigh(sidebar => sidebar.AssignWeightCommand));
+            SelectWeightCommand = Command(() => CanWeigh(_ => true), () => Weigh(sidebar => sidebar.SelectWeightCommand));
+            RemoveWeightCommand = Command(() => CanWeigh(sidebar => sidebar.HasSelection), () => Weigh(sidebar => sidebar.RemoveWeightCommand));
+            WeightBridge.Changed += RefreshCommands;
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(Items))
@@ -25,6 +37,31 @@ namespace YMM43D.Controls.ShapeBones
         }
 
         protected override ShapeBone Create() => new();
+
+        protected override void OnDisposing() => WeightBridge.Changed -= RefreshCommands;
+
+        private EditSidebar? Weighing() => WeightBridge.Find(Properties.Select(property => property.PropertyOwner));
+
+        private bool CanWeigh(Func<EditSidebar, bool> ready) => HasSelection && Weighing() is { } sidebar && ready(sidebar);
+
+        private void Weigh(Func<EditSidebar, ActionCommand> pick)
+        {
+            if (Weighing() is not { } sidebar)
+                return;
+
+            sidebar.BoneIndex = SelectedIndex;
+
+            var command = pick(sidebar);
+
+            if (command.CanExecute(null))
+                command.Execute(null);
+        }
+
+        protected override void OnOwnerPropertyChanged(string? name)
+        {
+            if (name == nameof(IModelHost.Model))
+                OnPropertyChanged(nameof(ParentChoices));
+        }
 
         protected override void Add()
         {

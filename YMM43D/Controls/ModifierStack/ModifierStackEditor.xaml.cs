@@ -33,12 +33,15 @@ namespace YMM43D.Controls.ModifierStack
             {
                 after.BeginEdit += Slider_BeginEdit;
                 after.EndEdit += Slider_EndEdit;
+                after.AdoptLayerTargets();
             }
         }
 
         private void Slider_BeginEdit(object? sender, EventArgs e) => BeginEdit?.Invoke(this, e);
 
         private void Slider_EndEdit(object? sender, EventArgs e) => EndEdit?.Invoke(this, e);
+
+        private void Targets_DropDownOpened(object? sender, EventArgs e) => (DataContext as ModifierStackEditorViewModel)?.RefreshTargets();
 
         private void ModifierList_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => ListWheel.PassOn(ModifierList, e);
 

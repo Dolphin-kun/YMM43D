@@ -8,7 +8,7 @@ namespace YMM43D.Project.Shape.Modifiers
 {
     internal static class BooleanTargets
     {
-        public static Func<int, BooleanTarget?>? Resolve(TimelineItemSourceDescription description, Shape3DParameter self)
+        public static Func<string, int, BooleanTarget?>? Resolve(TimelineItemSourceDescription description, Shape3DParameter self)
         {
             if (TimelineLookup.Find(description) is not { Items: { } items } timeline || SceneDepthCollector.FindOwner(description) is not { } owner)
                 return null;
@@ -22,17 +22,19 @@ namespace YMM43D.Project.Shape.Modifiers
             if (!Matrix4x4.Invert(selfWorld, out var back))
                 return null;
 
-            var found = new Dictionary<int, BooleanTarget?>();
+            var found = new Dictionary<(string, int), BooleanTarget?>();
 
-            return layer =>
+            return (id, layer) =>
             {
-                if (found.TryGetValue(layer, out var known))
+                if (found.TryGetValue((id, layer), out var known))
                     return known;
 
                 BooleanTarget? target = null;
+                var picked = id.Length > 0
+                    ? ItemLookup.Find(items, id, owner, frame)
+                    : items.OfType<IVideoItem>().FirstOrDefault(item => layer > 0 && item.Layer == layer && FrameContext.IsAlive(item, frame));
 
-                if (items.OfType<IVideoItem>().FirstOrDefault(item => item.Layer == layer && FrameContext.IsAlive(item, frame)) is ShapeItem { ShapeParameter: Shape3DParameter other } item
-                    && !ReferenceEquals(other, self))
+                if (picked is ShapeItem { ShapeParameter: Shape3DParameter other } item && !ReferenceEquals(other, self))
                 {
                     var time = FrameContext.ForItem(item, frame, fps);
                     var world = other.GetLocalMatrix(time) * ItemPlacement.GetWorldMatrix(item, time) * groups.GetTransform(item);
@@ -40,7 +42,7 @@ namespace YMM43D.Project.Shape.Modifiers
                     target = new BooleanTarget(other.BareMesh(time), world * back);
                 }
 
-                found[layer] = target;
+                found[(id, layer)] = target;
 
                 return target;
             };

@@ -14,6 +14,7 @@ namespace YMM43D.PreviewTool.Rendering
         private const string FontName = "Yu Gothic UI";
         private const float FontSize = 12f;
         private const float Margin = 8f;
+        private const float Left = ModeBar.Right + Margin;
         private const float PadX = 6f;
         private const float PadY = 2f;
         private const float Gap = 4f;
@@ -30,6 +31,7 @@ namespace YMM43D.PreviewTool.Rendering
         private readonly ID2D1SolidColorBrush backBrush;
         private readonly ID2D1SolidColorBrush inkBrush;
         private readonly UvSheetPainter sheetPainter;
+        private readonly ModeBarPainter barPainter;
         private readonly float width;
         private readonly float height;
         private readonly float dpi;
@@ -54,9 +56,10 @@ namespace YMM43D.PreviewTool.Rendering
             backBrush = disposer.CollectEx(context.CreateSolidColorBrush(Back));
             inkBrush = disposer.CollectEx(context.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f)));
             sheetPainter = disposer.CollectEx(new UvSheetPainter(context));
+            barPainter = disposer.CollectEx(new ModeBarPainter(context, factory, writer));
         }
 
-        public void Draw(UvSheet? sheet, IReadOnlyList<PreviewLabel> labels, bool sidebarOpen, Color4 tab, Color4 arrow)
+        public void Draw(UvSheet? sheet, IReadOnlyList<PreviewLabel> labels, bool sidebarOpen, Color4 tab, Color4 arrow, in ModeBarState bar)
         {
             context.Target = target;
             context.SetDpi(dpi, dpi);
@@ -70,7 +73,7 @@ namespace YMM43D.PreviewTool.Rendering
 
             var bottom = height - Margin;
             var down = Margin;
-            var room = MathF.Max(width - Margin * 2f - PadX * 2f, 1f);
+            var room = MathF.Max(width - Left - Margin - PadX * 2f, 1f);
 
             for (var i = labels.Count - 1; i >= 0; i--)
             {
@@ -96,6 +99,8 @@ namespace YMM43D.PreviewTool.Rendering
                 down += layout.Metrics.Height + PadY * 2f + Gap;
             }
 
+            barPainter.Draw(bar, height);
+
             context.EndDraw();
             context.Target = null;
         }
@@ -107,9 +112,9 @@ namespace YMM43D.PreviewTool.Rendering
             var metrics = layout.Metrics;
 
             backBrush.Color = new Color4(Back.R, Back.G, Back.B, Back.A * label.Color.A);
-            context.FillRoundedRectangle(new RoundedRectangle(new Rect(Margin, top, metrics.Width + PadX * 2f, metrics.Height + PadY * 2f), Corner, Corner), backBrush);
+            context.FillRoundedRectangle(new RoundedRectangle(new Rect(Left, top, metrics.Width + PadX * 2f, metrics.Height + PadY * 2f), Corner, Corner), backBrush);
             inkBrush.Color = label.Color;
-            context.DrawTextLayout(new Vector2(Margin + PadX, top + PadY), layout, inkBrush);
+            context.DrawTextLayout(new Vector2(Left + PadX, top + PadY), layout, inkBrush);
         }
 
         private void Fill(Vector2[] corners, Color4 color)

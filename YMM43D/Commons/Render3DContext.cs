@@ -16,6 +16,10 @@ namespace YMM43D.Commons
 
         public bool IsOutput { get; init; }
 
+        public float FarBlur { get; init; }
+
+        public float Occlusion { get; init; }
+
         public IGraphicsDevicesAndContext? SourceDevices { get; init; }
 
         public bool IsShadowPass => Lighting is null;
@@ -71,9 +75,9 @@ namespace YMM43D.Commons
             float alphaCutoff = 0f,
             SurfaceGloss gloss = default,
             ModelPaint? paint = null)
-            => SceneConstants.Create(world, View, Projection, opacity, Lighting, unlit, alphaCutoff, gloss, paint);
+            => SceneConstants.Create(world, View, Projection, opacity, Lighting, unlit, alphaCutoff, gloss, paint, Occlusion);
 
         public TransformConstants CreateConstants(in Matrix4x4 world, DrawContext3D item, bool unlit = false, SurfaceGloss gloss = default)
-            => SceneConstants.Create(world, View, Projection, item.Opacity, Lighting, unlit, item.AlphaCutoff, gloss);
+            => SceneConstants.Create(world, View, Projection, item.Opacity, Lighting, unlit, item.AlphaCutoff, gloss, occlusion: Occlusion);
     }
 }

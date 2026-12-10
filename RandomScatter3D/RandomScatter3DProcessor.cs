@@ -47,7 +47,7 @@ namespace RandomScatter3D
 
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             Matrix4x4.Invert(render.View, out var cameraWorld);
             var facing = cameraWorld with { M41 = 0f, M42 = 0f, M43 = 0f, M44 = 1f };

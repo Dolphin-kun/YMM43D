@@ -192,8 +192,89 @@ namespace YMM43D.Graphics.Meshes
                 }
             }
 
+            foreach (var (a, b, c) in Caps(geometry, flipped))
+            {
+                var cross = Vector3.Cross(b - a, c - a);
+                var flat = cross.LengthSquared() > 1e-20f ? Vector3.Normalize(cross) : Vector3.UnitZ;
+
+                foreach (var point in (ReadOnlySpan<Vector3>)[a, b, c])
+                {
+                    corners.Add((point - center) * scale);
+                    normals.Add(Vector3.Normalize(flat / scale));
+                }
+            }
+
             return ([.. corners], [.. normals]);
         }
+
+        private static (Vector3 A, Vector3 B, Vector3 C)[] Caps(SurfaceGeometry geometry, bool[] flipped)
+        {
+            var welded = Weld(geometry.Vertices);
+            var points = new Vector3[welded.Length > 0 ? welded.Max() + 1 : 0];
+
+            for (var i = 0; i < welded.Length; i++)
+                points[welded[i]] = geometry.Vertices[i];
+
+            var stitched = MeshStitch.Stitched(points, [.. geometry.Faces.Select(face => face.Indices.Select(index => welded[index]).ToArray())]);
+            var uses = new Dictionary<(int, int), int>();
+            var directed = new List<(int From, int To)>();
+
+            for (var f = 0; f < stitched.Length; f++)
+            {
+                var ring = stitched[f].Select(corner => corner.Point).ToArray();
+
+                if (flipped[f])
+                    Array.Reverse(ring);
+
+                for (var i = 0; i < ring.Length; i++)
+                {
+                    var (from, to) = (ring[i], ring[(i + 1) % ring.Length]);
+
+                    if (from == to)
+                        continue;
+
+                    directed.Add((from, to));
+                    uses[Key(from, to)] = uses.GetValueOrDefault(Key(from, to)) + 1;
+                }
+            }
+
+            var border = directed.Where(edge => uses[Key(edge.From, edge.To)] == 1).ToArray();
+
+            if (border.Length == 0)
+                return [];
+
+            var parents = Enumerable.Range(0, points.Length).ToArray();
+
+            foreach (var (from, to) in border)
+                parents[Root(parents, from)] = Root(parents, to);
+
+            var sums = new Dictionary<int, (Vector3 Sum, int Count)>();
+
+            foreach (var point in border.Select(edge => edge.From).Distinct())
+            {
+                var root = Root(parents, point);
+                var (sum, count) = sums.GetValueOrDefault(root);
+
+                sums[root] = (sum + points[point], count + 1);
+            }
+
+            return [.. border.Select(edge =>
+            {
+                var (sum, count) = sums[Root(parents, edge.From)];
+
+                return (points[edge.To], points[edge.From], sum / count);
+            })];
+        }
+
+        private static int Root(int[] parents, int point)
+        {
+            while (parents[point] != point)
+                point = parents[point] = parents[parents[point]];
+
+            return point;
+        }
+
+        private static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
 
         private static Vector3 FaceNormal(Vector3[] vertices, int[] indices)
         {
@@ -269,11 +350,18 @@ namespace YMM43D.Graphics.Meshes
         private static bool HasBorder(SurfaceGeometry geometry)
         {
             var welded = Weld(geometry.Vertices);
+            var points = new Vector3[welded.Length > 0 ? welded.Max() + 1 : 0];
+
+            for (var i = 0; i < welded.Length; i++)
+                points[welded[i]] = geometry.Vertices[i];
+
+            var stitched = MeshStitch.Stitched(points, [.. geometry.Faces.Select(face => face.Indices.Select(index => welded[index]).ToArray())]);
+            var identity = Enumerable.Range(0, points.Length).ToArray();
             var uses = new Dictionary<(int, int), int>();
 
-            foreach (var face in geometry.Faces)
+            foreach (var face in stitched)
             {
-                foreach (var (key, _) in EdgesOf(face.Indices, welded))
+                foreach (var (key, _) in EdgesOf([.. face.Select(corner => corner.Point)], identity))
                     uses[key] = uses.GetValueOrDefault(key) + 1;
             }
 

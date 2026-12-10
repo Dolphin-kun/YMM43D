@@ -25,6 +25,10 @@ namespace YMM43D.Commons
 
         public ID3D11ShaderResourceView? Texture { get; init; }
 
+        public ID3D11ShaderResourceView? Instances { get; init; }
+
+        public int InstanceCount { get; init; }
+
         public DrawSettings ToDrawSettings(FaceCulling culling = FaceCulling.None, ID3D11ShaderResourceView? texture = null) => new()
         {
             Blend = Blend,
@@ -32,6 +36,8 @@ namespace YMM43D.Commons
             DepthOnly = DepthOnly,
             Culling = culling,
             Texture = texture ?? Texture,
+            Instances = Instances,
+            InstanceCount = InstanceCount,
         };
     }
 }

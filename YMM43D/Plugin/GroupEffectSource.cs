@@ -23,16 +23,13 @@ namespace YMM43D.Plugin
             return Find(owner, description.InputIndex, devices, self);
         }
 
-        public static I3DProvider? FindInChain(IVideoItem owner, EffectDescription description, IVideoEffect effect, IGraphicsDevicesAndContext? devices, I3DProvider self)
-            => LastBefore(owner.VideoEffects, effect) is { } preceding ? InstanceAt(preceding, description, devices, self) : null;
-
         public static I3DProvider? Find(IVideoItem owner, int inputIndex, IGraphicsDevicesAndContext? devices, I3DProvider self)
         {
             I3DProvider? found = null;
 
             foreach (var candidate in owner.VideoEffects ?? [])
             {
-                if (candidate.IsEnabled
+                if (SceneDepthCollector.IsActive(candidate)
                     && candidate is VideoEffect3DBase solid
                     && solid.GetInstance(inputIndex, devices) is { } instance
                     && !ReferenceEquals(instance, self))
@@ -56,7 +53,7 @@ namespace YMM43D.Plugin
                 if (ReferenceEquals(candidate, effect))
                     return found;
 
-                if (candidate.IsEnabled && candidate is VideoEffect3DBase solid)
+                if (SceneDepthCollector.IsActive(candidate) && candidate is VideoEffect3DBase solid)
                     found = solid;
             }
 

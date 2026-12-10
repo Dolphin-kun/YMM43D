@@ -157,7 +157,7 @@ float2 ToSceneUv(float3 pixels)
 
 float3 ToWorldNormal(float3 normal)
 {
-    return normalize(mul(float4(normal * GlassSize.xyz, 0.0), WorldInverse).xyz);
+    return normalize(mul(float4(normal * GlassSize.xyz, 0.0), NormalMatrix).xyz);
 }
 
 bool EnterBox(float3 origin, float3 direction, out float enter, out float leave)

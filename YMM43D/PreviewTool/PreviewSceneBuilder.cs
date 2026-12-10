@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using YMM43D.Commons;
 using YMM43D.Player;
+using YMM43D.Project.Shape;
 using YukkuriMovieMaker.Plugin.Effects;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Player.Video;
@@ -58,6 +59,15 @@ namespace YMM43D.PreviewTool
                 .Where(item => FrameContext.IsAlive(item, frame))
                 .ToArray();
 
+            if (SourceDescription is { } source)
+            {
+                foreach (var item in alive)
+                {
+                    if (item is ShapeItem { ShapeParameter: Shape3DParameter shape })
+                        shape.AimTargets(new TimelineItemSourceDescription(source, frame - item.Frame, item.Length, item.Layer));
+                }
+            }
+
             var placedComposites = alive
                 .Where(item => item is GroupItem { IsComposite: true } && SceneDepthCollector.HasSolidEffect(item))
                 .ToArray();
@@ -83,7 +93,7 @@ namespace YMM43D.PreviewTool
             EffectItem or TransitionItem => false,
             GroupItem group => group.IsComposite && SceneDepthCollector.HasSolidEffect(group),
             FrameBufferItem => SceneDepthCollector.HasSolidEffect(item),
-            _ => true,
+            _ => !SceneDepthCollector.StaysFlat(item),
         };
 
         private IEnumerable<Placed> FindProviders(IVideoItem item, GroupFlattening flattening, IGraphicsDevicesAndContext? devices)
@@ -115,7 +125,7 @@ namespace YMM43D.PreviewTool
 
             foreach (var effect in effects)
             {
-                if (effect.IsEnabled
+                if (SceneDepthCollector.IsActive(effect)
                     && effect is I3DProvider provider
                     && SceneDepthCollector.IsPlacedIn3D(item, provider))
                 {

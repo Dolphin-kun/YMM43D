@@ -8,6 +8,8 @@ namespace YMM43D.Commons
 
         public static CameraState Default => new(new Vector3(0f, 0f, SceneProjection.DefaultFocalDistance), 0f, 0f, 0f, 0f);
 
+        public CameraLens Lens { get; init; }
+
         public bool HasFieldOfView => FieldOfView > 0f;
 
         public Matrix4x4 Rotation => Rotation3D.ForCamera(Yaw, Pitch, Roll);
@@ -31,6 +33,7 @@ namespace YMM43D.Commons
                 && MathF.Abs(Pitch - other.Pitch) < Epsilon
                 && MathF.Abs(Roll - other.Roll) < Epsilon
                 && MathF.Abs(FieldOfView - other.FieldOfView) < Epsilon
+                && Lens == other.Lens
                 && Vector3.DistanceSquared(Position, other.Position) < Epsilon * Epsilon;
         }
     }

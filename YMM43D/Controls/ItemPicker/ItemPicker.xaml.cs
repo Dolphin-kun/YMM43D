@@ -1,27 +1,27 @@
 using System.Windows.Controls;
 using YukkuriMovieMaker.Commons;
 
-namespace YMM43D.Controls.ParentItem
+namespace YMM43D.Controls.ItemPicker
 {
-    public partial class ParentItemSelector : UserControl, IPropertyEditorControl
+    public partial class ItemPicker : UserControl, IPropertyEditorControl
     {
         public event EventHandler? BeginEdit;
 
         public event EventHandler? EndEdit;
 
-        public ParentItemSelector()
+        public ItemPicker()
         {
             InitializeComponent();
 
             DataContextChanged += (_, e) =>
             {
-                if (e.OldValue is ParentItemSelectorViewModel before)
+                if (e.OldValue is ItemPickerViewModel before)
                 {
                     before.BeginEdit -= OnBeginEdit;
                     before.EndEdit -= OnEndEdit;
                 }
 
-                if (e.NewValue is ParentItemSelectorViewModel after)
+                if (e.NewValue is ItemPickerViewModel after)
                 {
                     after.BeginEdit += OnBeginEdit;
                     after.EndEdit += OnEndEdit;
@@ -35,6 +35,6 @@ namespace YMM43D.Controls.ParentItem
 
         private void OnEndEdit(object? sender, EventArgs e) => EndEdit?.Invoke(this, e);
 
-        private void Choices_DropDownOpened(object? sender, EventArgs e) => (DataContext as ParentItemSelectorViewModel)?.Refresh();
+        private void Choices_DropDownOpened(object? sender, EventArgs e) => (DataContext as ItemPickerViewModel)?.Refresh();
     }
 }

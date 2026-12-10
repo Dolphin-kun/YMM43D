@@ -8,10 +8,11 @@ using YMM43D.Graphics.Materials;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
+using YukkuriMovieMaker.Player.Video;
 
 namespace Backlight3D
 {
-    internal sealed class Backlight3DSource(IGraphicsDevicesAndContext devices, Backlight3DParameter parameter) : Shape3DSourceBase(devices)
+    internal sealed class Backlight3DSource(IGraphicsDevicesAndContext devices, Backlight3DParameter parameter) : Shape3DSourceBase(devices), I3DAtmosphere
     {
         private const int DepthSlot = 4;
 
@@ -20,6 +21,7 @@ namespace Backlight3D
         private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> spreads = new(device => CreatePipeline(device, "BacklightSpread.hlsl"));
 
         private Scratch? scratch;
+        private (int Width, int Height) screen;
 
         private static RenderPipeline<TransformConstants> CreatePipeline(ID3D11Device device, string pixelShader)
             => new(device, new PlaneMesh(device), new ShaderMaterial(device, typeof(Backlight3DSource).Assembly, "BacklightVertex.hlsl", "VSMain", pixelShader, "main"));
@@ -52,7 +54,16 @@ namespace Backlight3D
                 return;
 
             var steps = Math.Clamp(parameter.Slices, Backlight3DParameter.LeastSlices, Backlight3DParameter.MostSlices);
-            var shrink = parameter.Detail.Divisor();
+            var context = render.Context;
+            var count = context.RSGetViewports();
+            var viewports = count > 0 ? new Viewport[count] : [];
+
+            if (count > 0)
+                context.RSGetViewports(viewports);
+
+            var wide = viewports.Length > 0 ? (int)viewports[0].Width : 0;
+            var tall = viewports.Length > 0 ? (int)viewports[0].Height : 0;
+            var shrink = Shrink(parameter.Detail.Divisor(), wide, tall, render.IsOutput);
 
             var constants = new BacklightConstants
             {
@@ -71,24 +82,14 @@ namespace Backlight3D
                 SkipDepthWrite = true,
             };
 
-            var context = render.Context;
-            var count = context.RSGetViewports();
-            var viewports = count > 0 ? new Viewport[count] : [];
-
-            if (count > 0)
-                context.RSGetViewports(viewports);
-
-            var wide = viewports.Length > 0 ? (int)viewports[0].Width : 0;
-            var tall = viewports.Length > 0 ? (int)viewports[0].Height : 0;
-
             var targets = new ID3D11RenderTargetView[1];
 
             context.OMGetRenderTargets(1, targets, out var depthStencil);
 
             try
             {
-                var small = shrink > 1 && wide > 0 && tall > 0
-                    ? Reserve(render.Device, Math.Max(wide / shrink, 1), Math.Max(tall / shrink, 1))
+                var small = shrink > 1f && wide > 0 && tall > 0
+                    ? Reserve(render.Device, Math.Max((int)(wide / shrink), 1), Math.Max((int)(tall / shrink), 1))
                     : null;
 
                 if (small is null)
@@ -130,6 +131,19 @@ namespace Backlight3D
                 targets[0]?.Dispose();
                 depthStencil?.Dispose();
             }
+        }
+
+        protected override void Prepare(TimelineItemSourceDescription description)
+            => screen = (description.ScreenSize.Width, description.ScreenSize.Height);
+
+        private float Shrink(int divisor, int wide, int tall, bool output)
+        {
+            var (width, height) = screen;
+
+            if (!output || width <= 0 || height <= 0)
+                return divisor;
+
+            return divisor * MathF.Max(1f, MathF.Max(wide / (float)width, tall / (float)height));
         }
 
         private Scratch Reserve(ID3D11Device device, int wide, int tall)

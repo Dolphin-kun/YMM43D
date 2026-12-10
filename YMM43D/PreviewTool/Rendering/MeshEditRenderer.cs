@@ -26,6 +26,8 @@ namespace YMM43D.PreviewTool.Rendering
 
         private static readonly Color4 CutColor = new(1f, 0.88f, 0.1f, 1f);
 
+        private const float WeightOpacity = 0.8f;
+
         public const float MarkerRatio = 0.009f;
         public const float HandleReach = 22f;
         public const float HandleRatio = 2.5f;
@@ -223,6 +225,9 @@ namespace YMM43D.PreviewTool.Rendering
                     }
                 }
 
+                if (mesh.Weights is { } weights && overlay.WeightBone >= 0 && overlay.WeightBone < weights.Length)
+                    fills.Add(new FillMesh(device, Weighted(mesh, selection, weights[overlay.WeightBone])));
+
                 if (shaded.Count > 0)
                     fills.Add(new FillMesh(device, [.. shaded], FillColor));
 
@@ -245,6 +250,44 @@ namespace YMM43D.PreviewTool.Rendering
                     AddRing(grip, handle, overlay.Right, overlay.Up, size * HandleRatio);
                     Add(grip, CutColor);
                 }
+            }
+
+            private static Vertex[] Weighted(MeshTopology mesh, MeshSelection selection, float[] weights)
+            {
+                var vertices = new List<Vertex>();
+
+                for (var f = 0; f < mesh.Faces.Length; f++)
+                {
+                    if (!selection.IsFaceShown(f))
+                        continue;
+
+                    var corners = mesh.Faces[f];
+
+                    for (var i = 1; i + 1 < corners.Length; i++)
+                    {
+                        foreach (var corner in (ReadOnlySpan<int>)[corners[0], corners[i], corners[i + 1]])
+                            vertices.Add(new Vertex(mesh.Points[corner], Heat(corner < weights.Length ? weights[corner] : 0f), Vector2.Zero));
+                    }
+                }
+
+                return [.. vertices];
+            }
+
+            private static Color4 Heat(float weight)
+            {
+                var amount = Math.Clamp(weight, 0f, 1f) * 4f;
+                var step = Math.Min((int)amount, 3);
+                var along = amount - step;
+
+                var (red, green, blue) = step switch
+                {
+                    0 => (0f, along, 1f),
+                    1 => (0f, 1f, 1f - along),
+                    2 => (along, 1f, 0f),
+                    _ => (1f, 1f - along, 0f),
+                };
+
+                return new Color4(red, green, blue, WeightOpacity);
             }
 
             private void Add(List<Vector3> points, in Color4 color)

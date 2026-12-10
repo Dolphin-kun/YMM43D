@@ -68,10 +68,22 @@ namespace YMM43D.Controls
             foreach (var owner in owners)
                 owner.PropertyChanged -= OnOwnerChanged;
 
+            OnDisposing();
+
             GC.SuppressFinalize(this);
         }
 
         protected abstract T Create();
+
+        protected virtual void OnDisposing()
+        {
+        }
+
+        protected void RefreshCommands()
+        {
+            foreach (var command in commands)
+                command.RaiseCanExecuteChanged();
+        }
 
         protected static ImmutableList<T> Read(ItemProperty property) => property.GetValue<ImmutableList<T>>() ?? [];
 
@@ -140,15 +152,19 @@ namespace YMM43D.Controls
         {
             OnPropertyChanged(nameof(Selected));
             OnPropertyChanged(nameof(HasSelection));
-
-            foreach (var command in commands)
-                command.RaiseCanExecuteChanged();
+            RefreshCommands();
         }
 
         private void OnOwnerChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (Properties.Length > 0 && !ReferenceEquals(Read(Properties[0]), Items))
                 Reload(SelectedIndex);
+
+            OnOwnerPropertyChanged(e.PropertyName);
+        }
+
+        protected virtual void OnOwnerPropertyChanged(string? name)
+        {
         }
 
         protected virtual void Add() => Edit(list => list.Add(Create()), Items.Count);

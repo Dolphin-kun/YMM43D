@@ -19,7 +19,7 @@ namespace Bezier3D
         [Display(Name = "二点鎖線", Description = "線・点・点の順にくり返します")]
         DashDotDot,
 
-        [Display(Name = "カスタム", Description = "破線のパターンで並びを決めます")]
+        [Display(Name = "カスタム", Description = "「破線の形」で並びを決めます")]
         Custom,
     }
 }

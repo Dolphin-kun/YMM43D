@@ -162,6 +162,20 @@ namespace YMM43D.Graphics.Meshes
                     smooth.Add(polygon.Smooth);
                 }
 
+                var stitched = MeshStitch.Stitched(points, faces);
+
+                for (var f = 0; f < faces.Count; f++)
+                {
+                    if (stitched[f].Length == faces[f].Length)
+                        continue;
+
+                    var corners = stitched[f];
+                    var faceUvs = uvs[f];
+
+                    faces[f] = [.. corners.Select(corner => corner.Point)];
+                    uvs[f] = [.. corners.Select(corner => Vector2.Lerp(faceUvs[corner.From], faceUvs[(corner.From + 1) % faceUvs.Length], corner.Along))];
+                }
+
                 return new MeshTopology([.. points], [.. faces], [.. groups], [.. smooth], source.GroupCount, null, null, [.. uvs]);
             }
         }

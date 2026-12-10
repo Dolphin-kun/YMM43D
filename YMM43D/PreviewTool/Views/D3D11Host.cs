@@ -65,6 +65,8 @@ namespace YMM43D.PreviewTool.Views
 
         public bool SidebarOpen { get; set; }
 
+        internal ModeBarState Bar { get; set; }
+
         private Point? polled;
         private Size hostPixels = Size.Empty;
 
@@ -154,7 +156,7 @@ namespace YMM43D.PreviewTool.Views
             });
         }
 
-        private Overlay Capture() => new(UvSheet, Labels, SidebarOpen, ThemeColor(SystemColors.ControlBrushKey), ThemeColor(SystemColors.ControlTextBrushKey));
+        private Overlay Capture() => new(UvSheet, Labels, SidebarOpen, ThemeColor(SystemColors.ControlBrushKey), ThemeColor(SystemColors.ControlTextBrushKey), Bar);
 
         private void Draw(Overlay overlay, bool resolvesPick)
         {
@@ -172,7 +174,7 @@ namespace YMM43D.PreviewTool.Views
                 try
                 {
                     Render?.Invoke(device, deviceContext, resolvesPick);
-                    labels?.Draw(overlay.UvSheet, overlay.Labels, overlay.SidebarOpen, overlay.Back, overlay.Fore);
+                    labels?.Draw(overlay.UvSheet, overlay.Labels, overlay.SidebarOpen, overlay.Back, overlay.Fore, overlay.Bar);
                     swapChain.Present(0, PresentFlags.None);
                 }
                 catch (SharpGenException) when (DeviceHealth.IsLost(device, "3Dプレビュー", out _))
@@ -181,7 +183,7 @@ namespace YMM43D.PreviewTool.Views
             }
         }
 
-        private sealed record Overlay(UvSheet? UvSheet, IReadOnlyList<PreviewLabel> Labels, bool SidebarOpen, Color4 Back, Color4 Fore);
+        private sealed record Overlay(UvSheet? UvSheet, IReadOnlyList<PreviewLabel> Labels, bool SidebarOpen, Color4 Back, Color4 Fore, ModeBarState Bar);
 
         protected override HandleRef BuildWindowCore(HandleRef hwndParent)
         {

@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using YukkuriMovieMaker.Player.Video;
+using YukkuriMovieMaker.Plugin.Effects;
 using YukkuriMovieMaker.Project;
 using YukkuriMovieMaker.Project.Items;
 
@@ -6,8 +8,8 @@ namespace YMM43D.Player
 {
     public static class TimelineLookup
     {
-        private static readonly Lock Gate = new();
-        private static readonly List<WeakReference<Timeline>> Seen = [];
+        private static readonly ConditionalWeakTable<Timeline, object> Seen = new();
+        private static readonly object Known = new();
 
         public static Timeline? Find(TimelineSourceDescription description)
         {
@@ -29,27 +31,29 @@ namespace YMM43D.Player
 
         public static Timeline? Holding(IItem item)
         {
-            lock (Gate)
+            foreach (var (timeline, _) in Seen)
             {
-                foreach (var seen in Seen)
+                if (timeline.Items.Contains(item))
+                    return timeline;
+            }
+
+            return null;
+        }
+
+        public static IVideoItem? OwnerOf(IVideoEffect effect)
+        {
+            foreach (var (timeline, _) in Seen)
+            {
+                foreach (var item in timeline.Items)
                 {
-                    if (seen.TryGetTarget(out var timeline) && timeline.Items.Contains(item))
-                        return timeline;
+                    if (item is IVideoItem video && video.VideoEffects.Contains(effect))
+                        return video;
                 }
             }
 
             return null;
         }
 
-        private static void Remember(Timeline timeline)
-        {
-            lock (Gate)
-            {
-                Seen.RemoveAll(seen => !seen.TryGetTarget(out _));
-
-                if (!Seen.Any(seen => seen.TryGetTarget(out var known) && ReferenceEquals(known, timeline)))
-                    Seen.Add(new WeakReference<Timeline>(timeline));
-            }
-        }
+        private static void Remember(Timeline timeline) => Seen.TryAdd(timeline, Known);
     }
 }

@@ -18,6 +18,7 @@ using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Plugin.Shape;
+using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Project;
 
 namespace YMM43D.Project.Shape
@@ -203,7 +204,7 @@ namespace YMM43D.Project.Shape
         [ShowPropertyEditorWhen(nameof(IsCustom), false)]
         public bool AutoSmooth { get; set => Set(ref field, value, nameof(AutoSmooth), nameof(ShowsSmoothAngle)); }
 
-        [Display(GroupName = Paint, Name = "スムーズの角度", Description = "これより緩く折れた辺はなめらかに、きつく折れた辺は硬く見せます")]
+        [Display(GroupName = Paint, Name = "スムーズ角度", Description = "これより緩く折れた辺はなめらかに、きつく折れた辺は硬く見せます")]
         [TextBoxSlider("F0", "°", 0, 180)]
         [ShowPropertyEditorWhen(nameof(ShowsSmoothAngle), true)]
         public double SmoothAngle { get; set => Set(ref field, Math.Clamp(value, 0, 180)); } = 30;
@@ -239,12 +240,18 @@ namespace YMM43D.Project.Shape
             set
             {
                 foreach (var bone in field)
+                {
                     bone.PropertyChanged -= OnBoneChanged;
+                    bone.Renamed -= OnBoneRenamed;
+                }
 
                 Set(ref field, value, nameof(Bones), nameof(HasBones), nameof(IModelHost.Model));
 
                 foreach (var bone in field)
+                {
                     bone.PropertyChanged += OnBoneChanged;
+                    bone.Renamed += OnBoneRenamed;
+                }
             }
         } = [];
 
@@ -256,6 +263,32 @@ namespace YMM43D.Project.Shape
         public bool HasBones => Bones.Count > 0;
 
         private void OnBoneChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(IModelHost.Model));
+
+        private void OnBoneRenamed(ShapeBone bone, string before)
+        {
+            if (before.Length == 0)
+                return;
+
+            foreach (var other in Bones)
+            {
+                if (!ReferenceEquals(other, bone) && other.Parent == before)
+                    other.Parent = bone.Name;
+            }
+
+            if (BonePoses.FirstOrDefault(pose => pose.Name == before) is { } kept)
+                BonePoses = BonePoses.Replace(kept, Renamed(kept, bone.Name));
+        }
+
+        private static ModelBonePose Renamed(ModelBonePose pose, string name)
+        {
+            var renamed = new ModelBonePose(name) { Swings = pose.Swings };
+
+            renamed.RotationX.CopyFrom(pose.RotationX);
+            renamed.RotationY.CopyFrom(pose.RotationY);
+            renamed.RotationZ.CopyFrom(pose.RotationZ);
+
+            return renamed;
+        }
 
         ModelData? IModelHost.Model => ShapeArmature.Build(Bones);
 
@@ -281,6 +314,9 @@ namespace YMM43D.Project.Shape
 
         internal Matrix4x4? BoneShift(string name, in FrameContext time)
         {
+            if (IsEditing)
+                return Matrix4x4.Identity;
+
             if (ShapeArmature.Build(Bones) is not { } model)
                 return null;
 
@@ -371,7 +407,10 @@ namespace YMM43D.Project.Shape
 
         internal bool UsesEditedGeometry => HasMesh || (!IsCustom && (AutoSmooth || Modifiers.Any(modifier => modifier.IsEnabled)));
 
-        internal Func<int, BooleanTarget?>? Targets { get; set; }
+        internal Func<string, int, BooleanTarget?>? Targets { get; set; }
+
+        internal void AimTargets(TimelineItemSourceDescription description)
+            => Targets = Modifiers.Any(modifier => modifier is BooleanModifier { IsEnabled: true }) ? BooleanTargets.Resolve(description, this) : null;
 
         [Display(GroupName = Paint, Name = "つや", Description = "光が映り込んだ明るい点の強さ")]
         [AnimationSlider("F0", "%", 0, 100)]
@@ -694,7 +733,7 @@ namespace YMM43D.Project.Shape
         {
             var size = Size.GetFloat(time);
 
-            return new ModifierContext(time, size > 0f ? 1f / size : 0f, targets ? Targets : null, SkinAt(time));
+            return new ModifierContext(time, size > 0f ? 1f / size : 0f, targets ? Targets : null, IsEditing ? null : SkinAt(time));
         }
 
         private Evaluation Evaluate(IReadOnlySet<int>? hidden, in FrameContext time, bool targets, EvaluationSlot slot, bool waits)

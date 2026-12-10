@@ -10,7 +10,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Fold3D
 {
-    [VideoEffect("折る3D", ["3D"], ["折る", "折り目", "畳む", "蛇腹", "紙", "折り紙", "fold"])]
+    [VideoEffect("折る3D", [VideoEffect3DCategories.Preview3D], ["折る", "折り目", "畳む", "蛇腹", "紙", "折り紙", "fold"])]
     public class Fold3DEffect : VideoEffect3DBase
     {
         private const string Group = "折る3D";

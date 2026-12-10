@@ -11,7 +11,6 @@ namespace Reflection3D
 
         private const int MatrixFloats = 16;
 
-        public Matrix4x4 NormalMatrix;
         public fixed float PlaneInverse[PlaneSlots * MatrixFloats];
         public fixed float FaceViewProjection[6 * MatrixFloats];
         public fixed float FaceInverse[6 * MatrixFloats];

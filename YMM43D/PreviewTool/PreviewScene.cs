@@ -64,6 +64,8 @@ namespace YMM43D.PreviewTool
 
         public long MeshRevision { get; init; }
 
+        public int WeightBone { get; init; } = -1;
+
         public int CutEdge { get; init; } = -1;
 
         public bool ShowsInflateHandle { get; init; }

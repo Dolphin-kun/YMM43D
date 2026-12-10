@@ -1,6 +1,7 @@
 ﻿using System.Numerics;
 using Vortice.Direct2D1;
 using YMM43D.Commons;
+using YMM43D.Player;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Player.Video;
 
@@ -35,6 +36,12 @@ namespace YMM43D.Plugin
         {
             Prepare(timelineItemSourceDescription);
 
+            if (IsTakenAsSolid(timelineItemSourceDescription))
+            {
+                Output = renderer.RenderEmpty(Devices);
+                return;
+            }
+
             var itemTime = FrameContext.FromItem(timelineItemSourceDescription);
 
             Output = renderer.Render(Devices, timelineItemSourceDescription, GetWorldBounds(itemTime), Matrix4x4.Identity, Draw, out _, self: this, hostAppliesPlacement: true);
@@ -45,6 +52,9 @@ namespace YMM43D.Plugin
         protected virtual void Prepare(TimelineItemSourceDescription description)
         {
         }
+
+        private static bool IsTakenAsSolid(TimelineItemSourceDescription description)
+            => SceneDepthCollector.FindOwner(description)?.VideoEffects?.FirstOrDefault(effect => SceneDepthCollector.IsActive(effect) && effect is VideoEffect3DBase) is I3DIgnoresSourceImage;
 
         public virtual void Dispose()
         {

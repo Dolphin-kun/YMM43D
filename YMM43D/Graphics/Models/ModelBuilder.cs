@@ -11,7 +11,7 @@ namespace YMM43D.Graphics.Models
         private readonly List<ModelPart> parts = [];
         private readonly List<ModelImage> images = [];
         private readonly List<string> materials = [];
-        private readonly Dictionary<string, int> materialKeys = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> materialKeys = [with(StringComparer.Ordinal)];
 
         private readonly List<ModelInfluence> influences = [];
 
@@ -36,7 +36,7 @@ namespace YMM43D.Graphics.Models
 
         public List<ModelSpringCollider> Colliders { get; } = [];
 
-        public Dictionary<string, int> HumanBones { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> HumanBones { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
         public List<ModelIk> Iks { get; } = [];
 

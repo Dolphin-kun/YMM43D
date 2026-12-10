@@ -10,8 +10,11 @@ using YukkuriMovieMaker.Commons;
 
 namespace YMM43D.Plugin
 {
-    public abstract class Deform3DProcessorBase<TConstants> : VideoEffect3DProcessorBase where TConstants : unmanaged
+    public abstract class Deform3DProcessorBase<TConstants> : VideoEffect3DProcessorBase, I3DGeometrySource where TConstants : unmanaged
     {
+        private const float NormalStep = 1f / 512f;
+
+        private static readonly Color4 Plain = new(1f, 1f, 1f, 1f);
         private readonly DeviceResourceCache<DeformResources> resources;
 
         protected Deform3DProcessorBase(VideoEffect3DBase owner, IGraphicsDevicesAndContext devices) : base(owner, devices)
@@ -31,6 +34,138 @@ namespace YMM43D.Plugin
 
         protected abstract DeformExtent GetExtent(in FrameContext time);
 
+        protected abstract Vector3 Bend(in TConstants constants, Vector3 local, Vector3 piece);
+
+        public bool TryGetGeometry(in FrameContext itemTime, out SurfaceGeometry geometry, out IReadOnlyList<Color4> colors, out Matrix4x4 local)
+        {
+            var time = itemTime;
+            var constants = GetConstants(time);
+            var grid = GetGrid(time);
+
+            if (GroupMemberSolid is I3DGeometrySource source && source.TryGetGeometry(time, out var original, out var originalColors, out var originalLocal))
+            {
+                geometry = BentSolid(original, constants, grid);
+                colors = originalColors;
+                local = originalLocal;
+
+                return geometry.Faces.Length > 0;
+            }
+
+            if (GroupMemberSolid is I3DFlatSource flat)
+            {
+                local = Bent(flat.GetFlatLocal(time));
+            }
+            else if (GroupMemberSolid is null)
+            {
+                local = Matrix4x4.CreateScale(1f, 1f, DepthScale);
+            }
+            else
+            {
+                geometry = new SurfaceGeometry([], [], [], 0);
+                colors = [];
+                local = Matrix4x4.Identity;
+
+                return false;
+            }
+
+            geometry = BentSheet(constants, grid);
+            colors = [Plain];
+
+            return true;
+        }
+
+        public override ID3D11ShaderResourceView? GetTexture(ID3D11Device device)
+            => GroupMemberSolid is I3DTextureProvider member and (I3DFlatSource or I3DGeometrySource) ? member.GetTexture(device) : base.GetTexture(device);
+
+        public override bool HasTexture(ID3D11Device device)
+            => GroupMemberSolid is I3DTextureProvider member and (I3DFlatSource or I3DGeometrySource) ? member.HasTexture(device) : base.HasTexture(device);
+
+        private SurfaceGeometry BentSolid(SurfaceGeometry original, in TConstants constants, in DeformGrid grid)
+        {
+            var (center, span) = DeformSolidMesh.Measure(original.Vertices);
+            var cells = new Vector3(Math.Max(grid.X, 1), Math.Max(grid.Y, 1), Math.Max(Math.Min(grid.X, grid.Y), 1));
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var faces = new List<SurfaceFace>();
+
+            foreach (var face in original.Faces)
+            {
+                var indices = face.Indices;
+                var uvs = face.Uvs is { } found && found.Length == indices.Length ? found : null;
+
+                for (var i = 1; i + 1 < indices.Length; i++)
+                {
+                    ReadOnlySpan<int> slots = [0, i, i + 1];
+                    var fitted = new Vector3[3];
+
+                    for (var k = 0; k < 3; k++)
+                        fitted[k] = (original.Vertices[indices[slots[k]]] - center) / span;
+
+                    var piece = DeformSolidMesh.Cell((fitted[0] + fitted[1] + fitted[2]) / 3f, cells);
+                    var flat = Vector3.Cross(fitted[1] - fitted[0], fitted[2] - fitted[0]);
+                    var corners = new int[3];
+
+                    for (var k = 0; k < 3; k++)
+                    {
+                        var corner = indices[slots[k]];
+                        var given = face.IsSmooth && corner < original.Normals.Length ? original.Normals[corner] : Vector3.Zero;
+                        var normal = DeformMath.SafeNormalize(given, DeformMath.SafeNormalize(-flat, Vector3.UnitZ));
+                        var here = Bend(constants, fitted[k], piece);
+                        var tip = Bend(constants, fitted[k] + normal * NormalStep, piece);
+
+                        corners[k] = vertices.Count;
+                        vertices.Add(here * span + center);
+                        normals.Add(DeformMath.SafeNormalize(tip - here, normal));
+                    }
+
+                    faces.Add(new SurfaceFace(corners, face.Group, true, uvs is null ? null : [uvs[slots[0]], uvs[slots[1]], uvs[slots[2]]]));
+                }
+            }
+
+            return new SurfaceGeometry([.. vertices], [.. normals], [.. faces], original.GroupCount);
+        }
+
+        private SurfaceGeometry BentSheet(in TConstants constants, in DeformGrid grid)
+        {
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var faces = new List<SurfaceFace>();
+
+            for (var y = 0; y < grid.Y; y++)
+            {
+                for (var x = 0; x < grid.X; x++)
+                {
+                    ReadOnlySpan<Vector2> uvs =
+                    [
+                        new((float)x / grid.X, (float)y / grid.Y),
+                        new((float)(x + 1) / grid.X, (float)y / grid.Y),
+                        new((float)(x + 1) / grid.X, (float)(y + 1) / grid.Y),
+                        new((float)x / grid.X, (float)(y + 1) / grid.Y),
+                    ];
+
+                    var middle = (uvs[0] + uvs[2]) / 2f;
+                    var corners = new int[4];
+
+                    for (var k = 0; k < 4; k++)
+                    {
+                        var plane = new Vector3(uvs[k].X - 0.5f, 0.5f - uvs[k].Y, 0f);
+                        var piece = grid.Separated ? new Vector3(middle.X - 0.5f, 0.5f - middle.Y, 0f) : plane;
+                        var here = Bend(constants, plane, piece);
+                        var alongX = Bend(constants, plane + new Vector3(NormalStep, 0f, 0f), piece);
+                        var alongY = Bend(constants, plane + new Vector3(0f, NormalStep, 0f), piece);
+
+                        corners[k] = vertices.Count;
+                        vertices.Add(here);
+                        normals.Add(DeformMath.SafeNormalize(Vector3.Cross(alongY - here, alongX - here), -Vector3.UnitZ));
+                    }
+
+                    faces.Add(new SurfaceFace(corners, 0, true, [.. uvs]));
+                }
+            }
+
+            return new SurfaceGeometry([.. vertices], [.. normals], [.. faces], 1);
+        }
+
         protected virtual SurfaceGloss GetGloss(in FrameContext time) => SurfaceGloss.None;
 
         private float DepthScale => TryGetSize(out var size, out _) ? WorldScale.ToWorld(size.X) : 1f;
@@ -44,20 +179,21 @@ namespace YMM43D.Plugin
 
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             if (resources.TryGet(render.Device, out var ready)
                 && GroupMemberSolid is I3DGeometrySource provider
                 && provider.TryGetGeometry(time, out var geometry, out var colors, out var local))
             {
-                var mesh = ready.GetSolidMesh(geometry, colors, GetGrid(time));
+                var image = provider is I3DTextureProvider textured ? textured.GetTexture(render.Device) : null;
+                var mesh = ready.GetSolidMesh(geometry, colors, GetGrid(time), image is not null);
                 var solidWorld = mesh.Fit * local * item.World;
 
                 ready.SolidPipeline.Draw(
                     render.Context,
                     render.CreateConstants(solidWorld, item, IsUnlit, GetGloss(time)),
                     GetConstants(time),
-                    item.ToDrawSettings(FaceCulling.None),
+                    item.ToDrawSettings(FaceCulling.None, image),
                     mesh);
 
                 return;
@@ -141,16 +277,18 @@ namespace YMM43D.Plugin
             private SurfaceGeometry? builtGeometry;
             private Color4[] builtColors = [];
             private DeformGrid builtGrid;
+            private bool builtUsesImage;
 
             public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, DeformVertex.InputElements, new ShaderMaterial(device, assembly, shader));
 
             public RenderPipeline<TransformConstants> SolidPipeline { get; } = new(device, DeformSolidVertex.InputElements, new ShaderMaterial(device, assembly, shader, SolidPrelude));
 
-            public DeformSolidMesh GetSolidMesh(SurfaceGeometry geometry, IReadOnlyList<Color4> colors, in DeformGrid grid)
+            public DeformSolidMesh GetSolidMesh(SurfaceGeometry geometry, IReadOnlyList<Color4> colors, in DeformGrid grid, bool usesImage)
             {
                 if (solid is { } existing
                     && ReferenceEquals(builtGeometry, geometry)
                     && builtGrid == grid
+                    && builtUsesImage == usesImage
                     && builtColors.AsSpan().SequenceEqual([.. colors]))
                 {
                     return existing;
@@ -161,8 +299,9 @@ namespace YMM43D.Plugin
                 builtGeometry = geometry;
                 builtColors = [.. colors];
                 builtGrid = grid;
+                builtUsesImage = usesImage;
 
-                return solid = new DeformSolidMesh(device, geometry, colors, grid);
+                return solid = new DeformSolidMesh(device, geometry, colors, grid, usesImage);
             }
 
             public DeformMesh GetMesh(in DeformGrid grid)

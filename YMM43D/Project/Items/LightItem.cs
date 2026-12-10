@@ -111,7 +111,7 @@ namespace YMM43D.Project.Items
             }
 
             if (Kind == LightKind.Point)
-                return SceneLight.Point(GetPosition(itemTime), color, GetReach(itemTime));
+                return WithShade(SceneLight.Point(GetPosition(itemTime), color, GetReach(itemTime)), itemTime);
 
             return WithShade(SceneLight.FromAngles(Yaw.GetFloat(itemTime), Pitch.GetFloat(itemTime), color), itemTime);
         }

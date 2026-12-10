@@ -10,7 +10,7 @@ namespace YMM43D.Graphics
 
         public Matrix4x4 World;
 
-        public Matrix4x4 WorldInverse;
+        public Matrix4x4 NormalMatrix;
 
         public Vector4 CameraPosition;
 
@@ -26,11 +26,13 @@ namespace YMM43D.Graphics
 
         public Vector4 Ground;
 
+        public Vector4 Mist;
+
         public static TransformConstants CreateUnlit(in Matrix4x4 worldViewProjection, float opacity) => new()
         {
             WorldViewProjection = Matrix4x4.Transpose(worldViewProjection),
             World = Matrix4x4.Identity,
-            WorldInverse = Matrix4x4.Identity,
+            NormalMatrix = Matrix4x4.Identity,
             Options = new Vector4(opacity, 1f, 0f, 1f),
         };
 
@@ -51,7 +53,7 @@ namespace YMM43D.Graphics
             {
                 WorldViewProjection = Matrix4x4.Transpose(world * view * projection),
                 World = Matrix4x4.Transpose(world),
-                WorldInverse = Matrix4x4.Transpose(worldInverse),
+                NormalMatrix = worldInverse,
                 CameraPosition = new Vector4(eye.Translation, 1f),
                 Ambient = Vector4.Zero,
                 FogColor = Vector4.Zero,

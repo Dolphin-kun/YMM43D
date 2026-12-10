@@ -1,4 +1,5 @@
 ﻿<Solution>
+  <Project Path="Afterimage3D/Afterimage3D.csproj" />
   <Project Path="Backlight3D/Backlight3D.csproj" />
   <Project Path="BeamLight3D/BeamLight3D.csproj" />
   <Project Path="Bezier3D/Bezier3D.csproj" />
@@ -9,6 +10,7 @@
   <Project Path="Noise3D/Noise3D.csproj" />
   <Project Path="Outline3D/Outline3D.csproj" />
   <Project Path="RandomScatter3D/RandomScatter3D.csproj" />
+  <Project Path="Scatter3D/Scatter3D.csproj" />
   <Project Path="Reflection3D/Reflection3D.csproj" />
   <Project Path="Shatter3D/Shatter3D.csproj" />
   <Project Path="Wave3D/Wave3D.csproj" />

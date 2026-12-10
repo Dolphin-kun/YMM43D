@@ -25,6 +25,8 @@ namespace YMM43D.PreviewTool
 
         public event Action<int>? WeightChosen;
 
+        public event Action? WeightsRebuilt;
+
         public EditSidebar()
         {
             AssignMaterialCommand = new ActionCommand(_ => HasSelection && MaterialIndex >= 0, _ => MaterialAssigned?.Invoke(MaterialIndex));
@@ -33,7 +35,10 @@ namespace YMM43D.PreviewTool
             AssignWeightCommand = new ActionCommand(_ => HasSelection && BoneIndex >= 0, _ => WeightAssigned?.Invoke(BoneIndex, (float)(Weight / 100)));
             RemoveWeightCommand = new ActionCommand(_ => HasSelection && BoneIndex >= 0, _ => WeightAssigned?.Invoke(BoneIndex, 0f));
             SelectWeightCommand = new ActionCommand(_ => BoneIndex >= 0, _ => WeightChosen?.Invoke(BoneIndex));
+            AutoWeightCommand = new ActionCommand(_ => HasBones, _ => WeightsRebuilt?.Invoke());
         }
+
+        public ActionCommand AutoWeightCommand { get; }
 
         public IReadOnlyList<string> Bones { get; private set => Set(ref field, value, nameof(Bones), nameof(HasBones)); } = [];
 
@@ -50,6 +55,8 @@ namespace YMM43D.PreviewTool
         } = -1;
 
         public double Weight { get; set => Set(ref field, Math.Clamp(value, 0, 100)); } = 100;
+
+        public bool ShowsWeights { get; set => Set(ref field, value); }
 
         public ActionCommand AssignWeightCommand { get; }
 
@@ -287,6 +294,8 @@ namespace YMM43D.PreviewTool
             AssignWeightCommand.RaiseCanExecuteChanged();
             RemoveWeightCommand.RaiseCanExecuteChanged();
             SelectWeightCommand.RaiseCanExecuteChanged();
+            AutoWeightCommand.RaiseCanExecuteChanged();
+            WeightBridge.Refresh(this);
         }
     }
 }

@@ -27,7 +27,7 @@ namespace YMM43D.Plugin
 
         public Matrix4x4 Fit { get; }
 
-        public DeformSolidMesh(ID3D11Device device, SurfaceGeometry geometry, IReadOnlyList<Color4> groupColors, in DeformGrid grid)
+        public DeformSolidMesh(ID3D11Device device, SurfaceGeometry geometry, IReadOnlyList<Color4> groupColors, in DeformGrid grid, bool usesImage)
         {
             var (center, span) = Measure(geometry.Vertices);
 
@@ -41,10 +41,13 @@ namespace YMM43D.Plugin
             {
                 var indices = face.Indices;
                 var color = Pick(groupColors, face.Group);
+                var uvs = face.Uvs;
+                var textured = usesImage && uvs is { } found && found.Length == indices.Length ? 1f : 0f;
 
                 for (var i = 1; i + 1 < indices.Length; i++)
                 {
                     ReadOnlySpan<int> corners = [indices[0], indices[i], indices[i + 1]];
+                    ReadOnlySpan<int> slots = [0, i, i + 1];
 
                     var first = Fitted(geometry.Vertices[corners[0]], center, span);
                     var second = Fitted(geometry.Vertices[corners[1]], center, span);
@@ -53,9 +56,14 @@ namespace YMM43D.Plugin
                     var flat = -Vertex.GetNormal(first, second, third);
                     var piece = Cell((first + second + third) / 3f, cells);
 
-                    Add(vertices, first, color, face.IsSmooth ? Normal(geometry, corners[0], flat) : flat, piece);
-                    Add(vertices, second, color, face.IsSmooth ? Normal(geometry, corners[1], flat) : flat, piece);
-                    Add(vertices, third, color, face.IsSmooth ? Normal(geometry, corners[2], flat) : flat, piece);
+                    for (var k = 0; k < 3; k++)
+                    {
+                        var position = k == 0 ? first : k == 1 ? second : third;
+                        var normal = face.IsSmooth ? Normal(geometry, corners[k], flat) : flat;
+                        var uv = textured > 0f ? uvs![slots[k]] : Vector2.Zero;
+
+                        vertices.Add(new DeformSolidVertex(position, color, normal, piece, uv, textured));
+                    }
                 }
             }
 
@@ -106,9 +114,6 @@ namespace YMM43D.Plugin
 
             return found.LengthSquared() > 1e-10f ? Vector3.Normalize(found) : flat;
         }
-
-        private static void Add(List<DeformSolidVertex> into, in Vector3 position, in Color4 color, in Vector3 normal, in Vector3 piece)
-            => into.Add(new DeformSolidVertex(position, color, normal, piece));
 
         private static Color4 Pick(IReadOnlyList<Color4> colors, int group)
             => colors.Count == 0 ? new Color4(1f, 1f, 1f, 1f) : colors[Math.Abs(group) % colors.Count];

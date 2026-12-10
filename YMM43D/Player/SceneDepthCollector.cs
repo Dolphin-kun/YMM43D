@@ -48,18 +48,31 @@ namespace YMM43D.Player
             public ScreenPlacement OwnerGroupScreen { get; init; } = ScreenPlacement.None;
         }
 
-        public static SceneView Collect(TimelineItemSourceDescription description, I3DProvider? self, IGraphicsDevicesAndContext? devices = null)
+        public static void DrawDepths(in Render3DContext render, IReadOnlyList<Occluder> occluders)
+        {
+            foreach (var occluder in occluders)
+            {
+                if (occluder.Provider is I3DBounds bounded
+                    && render.IsOutside(bounded.GetLocalBounds(occluder.Time), occluder.World))
+                {
+                    continue;
+                }
+
+                occluder.DrawDepth(render);
+            }
+        }
+
+        public static SceneView Collect(TimelineItemSourceDescription description, Timeline? timeline, in GroupLookup groups, I3DProvider? self, IGraphicsDevicesAndContext? devices = null)
         {
             if (self is null || GroupEffectProbe.IsEvaluating)
                 return SceneView.None;
 
-            if (TimelineLookup.Find(description) is not { } timeline || timeline.Items is not { } items)
+            if (timeline?.Items is not { } items)
                 return SceneView.None;
 
             var frame = description.TimelinePosition.Frame;
             var fps = description.FPS;
 
-            var groups = GroupLookup.Build(timeline, frame, fps);
             var flattening = new GroupFlattening(groups, devices, description, frame);
 
             if (FindOwner(timeline, description.Layer, frame) is not { } owner)
@@ -83,12 +96,15 @@ namespace YMM43D.Player
                     continue;
                 }
 
-                var itemTime = FrameContext.ForItem(video, frame, fps);
-                var groupTransform = groups.GetTransform(video);
-                var placement = ItemPlacement.GetWorldMatrix(video, itemTime) * groupTransform;
-
                 found.Clear();
                 FindProviders(video, found, groups, devices);
+
+                if (found.Count == 0)
+                    continue;
+
+                var itemTime = FrameContext.ForItem(video, frame, fps);
+                var groupTransform = groups.GetTransform(video);
+                Matrix4x4? placement = null;
 
                 foreach (var provider in found)
                 {
@@ -96,7 +112,7 @@ namespace YMM43D.Player
                         && IsPlacedAt(provider, frame)
                         && placed.TryGetPlacement(out var own)
                         ? GetLocalMatrix(provider) * own * groupTransform
-                        : GetLocalMatrix(provider) * placement;
+                        : GetLocalMatrix(provider) * (placement ??= ItemPlacement.GetWorldMatrix(video, itemTime) * groupTransform);
 
                     var occluder = new Occluder(provider, world, itemTime);
 
@@ -153,7 +169,7 @@ namespace YMM43D.Player
 
             for (var i = 0; i < effects.Count; i++)
             {
-                if (effects[i].IsEnabled)
+                if (IsActive(effects[i]))
                     last = i;
 
                 if (ReferenceEquals(effects[i], provider))
@@ -165,6 +181,10 @@ namespace YMM43D.Player
 
         public static bool ExpectsSolid(IVideoItem item)
             => item is I3DProvider || HasSolidEffect(item) || (item is ShapeItem shape && shape.ShapeParameter is ShapeParameter3DBase);
+
+        public static bool IsActive(IVideoEffect effect) => effect.IsEnabled && effect is not IFlatOnly { StaysFlat: true };
+
+        public static bool StaysFlat(IVideoItem item) => item.VideoEffects?.Any(effect => effect.IsEnabled && effect is IFlatOnly { StaysFlat: true }) == true;
 
         public static bool HasSolidEffect(IVideoItem item) => LastEnabled<I3DProvider>(item.VideoEffects) is not null;
 
@@ -292,7 +312,7 @@ namespace YMM43D.Player
 
             foreach (var effect in effects ?? [])
             {
-                if (effect.IsEnabled && effect is T solid)
+                if (IsActive(effect) && effect is T solid)
                     found = solid;
             }
 

@@ -76,6 +76,13 @@ namespace YMM43D.Project.Model
 
             var stack = new StackPanel();
 
+            stack.Children.Add(new TextBlock
+            {
+                Text = "3Dプレビューの編集モード中は、骨を動かしても形はついてきません",
+                Margin = new Thickness(0, 0, 0, 4),
+                Opacity = 0.7,
+                TextWrapping = TextWrapping.Wrap,
+            });
             stack.Children.Add(panel);
             stack.Children.Add(values);
 

@@ -18,6 +18,7 @@ namespace YMM43D.Graphics
         public const int MaxSlices = 24;
 
         private static readonly DeviceResourceCache<Holder> holders = new(device => new Holder(device));
+        private static readonly DeviceResourceCache<Holder> previewHolders = new(device => new Holder(device));
 
         private readonly DisposeCollector disposer = new();
         private readonly ID3D11DepthStencilView[] slices;
@@ -30,8 +31,8 @@ namespace YMM43D.Graphics
 
         public ID3D11SamplerState Sampler { get; }
 
-        public static ShadowMapArray For(ID3D11Device device, int size, int sliceCount)
-            => holders.Get(device).Get(ClampSize(size), Math.Clamp(sliceCount, 1, MaxSlices));
+        public static ShadowMapArray For(ID3D11Device device, int size, int sliceCount, bool forPreview)
+            => (forPreview ? previewHolders : holders).Get(device).Get(ClampSize(size), Math.Clamp(sliceCount, 1, MaxSlices));
 
         public static int ClampSize(int size) => (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(size, MinSize, MaxSize));
 

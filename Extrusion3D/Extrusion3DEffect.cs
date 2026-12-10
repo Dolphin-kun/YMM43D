@@ -11,7 +11,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Extrusion3D
 {
-    [VideoEffect("立体化3D", ["3D"], ["立体化", "立体", "厚み", "押し出し", "extrude", "extrusion"])]
+    [VideoEffect("立体化3D", [VideoEffect3DCategories.Preview3D], ["立体化", "立体", "厚み", "押し出し", "extrude", "extrusion"])]
     public class Extrusion3DEffect : VideoEffect3DBase
     {
         private const string Group = "立体化3D";

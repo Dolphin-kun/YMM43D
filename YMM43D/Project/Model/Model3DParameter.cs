@@ -93,7 +93,7 @@ namespace YMM43D.Project.Model
 
         public bool ShowsSwing => HasBones && Swings;
 
-        [Display(GroupName = Move, Name = "動きのファイル", Description = "モデルとは別のファイルに入っている動きを使います")]
+        [Display(GroupName = Move, Name = "モーション", Description = "モデルとは別のファイルに入っている動きを使います")]
         [FileSelector(FileGroupType.None, CustomFilterName = "動き", CustomFilterValue = "*.fbx;*.gltf;*.glb;*.vrm;*.vrma;*.vmd;*.pmx")]
         [ShowPropertyEditorWhen(nameof(HasBones), true)]
         public string MotionFile { get; set => Set(ref field, value ?? string.Empty, nameof(MotionFile), nameof(HasMotion)); } = string.Empty;
@@ -157,16 +157,6 @@ namespace YMM43D.Project.Model
         public int ToonLevels { get; set => Set(ref field, Math.Clamp(value, 2, 8), nameof(ToonLevels), nameof(ToonSteps)); } = 2;
 
         public bool IsShaded => !IsUnlit && ToonSteps >= 2;
-
-        [Display(GroupName = Paint, Name = "つや", Description = "光が映り込んだ明るい点の強さ")]
-        [AnimationSlider("F0", "%", 0, 100)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
-        public Animation Gloss { get; } = new(0, 0, 1000);
-
-        [Display(GroupName = Paint, Name = "つやの鋭さ", Description = "映り込んだ明るい点の締まり具合")]
-        [AnimationSlider("F0", "%", 0, 100)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
-        public Animation GlossSharpness { get; } = new(50, 0, 100);
 
         [Display(GroupName = Toon, Name = "段数", Description = "明るさを何段に分けて塗るか")]
         [TextBoxSlider("F0", "段", 1, 5)]
@@ -537,7 +527,6 @@ namespace YMM43D.Project.Model
             };
         }
 
-        public SurfaceGloss GetGloss(in FrameContext time) => IsUnlit ? SurfaceGloss.None : SurfaceGloss.FromPercent(Gloss.GetFloat(time), GlossSharpness.GetFloat(time));
 
         public Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time)
         {
@@ -554,7 +543,7 @@ namespace YMM43D.Project.Model
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new Model3DSource(devices, this);
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [Size, Scale, RotationX, RotationY, RotationZ, ScaleX, ScaleY, ScaleZ, MotionSpeed, MotionStart, Softness, Sway, Gloss, GlossSharpness, ToonShift, ToonFeather, Bump, Glow, Metallic, Smoothness, Mirror, PatternScale, PatternX, PatternY, PatternSpin, CameraSyncAnimation, .. PivotAnimatables, .. Bones, .. Expressions];
+            => [Size, Scale, RotationX, RotationY, RotationZ, ScaleX, ScaleY, ScaleZ, MotionSpeed, MotionStart, Softness, Sway, ToonShift, ToonFeather, Bump, Glow, Metallic, Smoothness, Mirror, PatternScale, PatternX, PatternY, PatternSpin, CameraSyncAnimation, .. PivotAnimatables, .. Bones, .. Expressions];
 
         public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
 
@@ -583,8 +572,6 @@ namespace YMM43D.Project.Model
             public Animation ScaleX { get; } = new(100, 0, 100000);
             public Animation ScaleY { get; } = new(100, 0, 100000);
             public Animation ScaleZ { get; } = new(100, 0, 100000);
-            public Animation Gloss { get; } = new(0, 0, 1000);
-            public Animation GlossSharpness { get; } = new(50, 0, 100);
             public Color Tint { get; set; } = Colors.White;
             public bool IsUnlit { get; set; }
             public bool IsToon { get; set; }
@@ -625,8 +612,6 @@ namespace YMM43D.Project.Model
                 ScaleX.CopyFrom(parameter.ScaleX);
                 ScaleY.CopyFrom(parameter.ScaleY);
                 ScaleZ.CopyFrom(parameter.ScaleZ);
-                Gloss.CopyFrom(parameter.Gloss);
-                GlossSharpness.CopyFrom(parameter.GlossSharpness);
                 Tint = parameter.Tint;
                 IsUnlit = parameter.IsUnlit;
                 IsToon = parameter.IsToon;
@@ -668,8 +653,6 @@ namespace YMM43D.Project.Model
                 parameter.ScaleX.CopyFrom(ScaleX);
                 parameter.ScaleY.CopyFrom(ScaleY);
                 parameter.ScaleZ.CopyFrom(ScaleZ);
-                parameter.Gloss.CopyFrom(Gloss);
-                parameter.GlossSharpness.CopyFrom(GlossSharpness);
                 parameter.Tint = Tint;
                 parameter.IsUnlit = IsUnlit;
                 parameter.IsToon = IsToon;

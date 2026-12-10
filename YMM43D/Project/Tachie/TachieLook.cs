@@ -29,8 +29,6 @@ namespace YMM43D.Project.Tachie
 
         public bool IsUnlit => character.IsUnlit;
 
-        public SurfaceGloss GetGloss(in FrameContext time) => SurfaceGloss.None;
-
         public ModelPaint GetPaint(in FrameContext time)
         {
             var paint = ModelPaint.Default with { Glow = (float)(character.Glow / 100.0) };

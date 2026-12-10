@@ -24,7 +24,7 @@ namespace YMM43D.Project.Shape
             var meshes = shared.GetMeshes(geometry, colors);
             var states = RenderStates.For(render.Device);
             var scene = render.Lighting?.Mirror ?? SceneMirror.None;
-            var (mirrorView, mirrorLevels) = scene.HasImage ? shared.Images.Get(render.Context, scene.Path) : (null, 0f);
+            var (mirrorView, mirrorLevels) = scene.HasImage ? SceneImages.Get(render.Device, render.Context, scene.Path) : (null, 0f);
 
             for (var slot = 0; slot < meshes.Length; slot++)
             {
@@ -49,9 +49,8 @@ namespace YMM43D.Project.Shape
                     Glow = new Vector3(glow.R, glow.G, glow.B) / 255f * (material.EmissionStrength.GetFloat(time) / 100f),
                     BumpScale = material.NormalStrength.GetFloat(time) / 100f,
                 };
-                var gloss = unlit ? SurfaceGloss.None : SurfaceGloss.FromPercent(material.Gloss.GetFloat(time), material.GlossSharpness.GetFloat(time));
-                var constants = render.CreateConstants(world, item.Opacity, unlit, item.AlphaCutoff, gloss, paint);
-                var extra = ModelConstants.Create(surface, paint, new ModelConstants.Loaded(normal is not null, false, false, false, mirrorView is not null), mirrorLevels, scene.Ambient);
+                var constants = render.CreateConstants(world, item.Opacity, unlit, item.AlphaCutoff, paint: paint);
+                var extra = ModelConstants.Create(surface, paint, new ModelConstants.Loaded(normal is not null, false, false, false, mirrorView is not null), mirrorLevels, scene.Ambient, scene.Turn, scene.Strength);
 
                 foreach (var culling in new[] { FaceCulling.Front, FaceCulling.Back })
                 {

@@ -1,3 +1,4 @@
+using System.Numerics;
 using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
@@ -24,6 +25,17 @@ namespace Wave3D
             AxisRadians = float.DegreesToRadians(effect.AxisAngle.GetFloat(time)),
             Ripple = effect.IsRipple ? 1 : 0,
         };
+
+        protected override Vector3 Bend(in WaveConstants constants, Vector3 local, Vector3 piece)
+        {
+            var travelled = constants.Ripple != 0
+                ? new Vector2(local.X, local.Y).Length()
+                : local.X * MathF.Cos(constants.AxisRadians) + local.Y * MathF.Sin(constants.AxisRadians);
+
+            var wave = MathF.Sin(travelled * MathF.Tau / MathF.Max(constants.Wavelength, 1e-4f) + constants.PhaseRadians);
+
+            return new Vector3(local.X, local.Y, local.Z + wave * constants.Amplitude);
+        }
 
         protected override DeformExtent GetExtent(in FrameContext time) => new(0f, MathF.Min(ToPlaneUnits(effect.Height.GetFloat(time)), 4f));
 

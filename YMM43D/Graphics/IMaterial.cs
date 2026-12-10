@@ -8,6 +8,8 @@ namespace YMM43D.Graphics
 
         ID3D11PixelShader PixelShader { get; }
 
+        ID3D11PixelShader DepthShader { get; }
+
         byte[] VertexShaderBytecode { get; }
     }
 }

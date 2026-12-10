@@ -13,6 +13,7 @@ namespace YMM43D.Project.Items
     public sealed class CameraItem : BaseItem, ISceneCamera, ISceneMarkerSource
     {
         private const string Place = "カメラ位置";
+        private const string Focus = "ピント";
         private const string Hand = "手ブレ";
 
         private const int AfterGeneral = 100;
@@ -24,7 +25,7 @@ namespace YMM43D.Project.Items
 
         [Display(GroupName = Place, Name = "置き方", Description = "カメラの位置と向きの決め方", Order = AfterGeneral)]
         [EnumComboBox]
-        public CameraAim AimMode { get; set => Set(ref field, value, nameof(AimMode), nameof(AimsByOrbit), nameof(HasPosition), nameof(HasTarget), nameof(HasAngles)); } = CameraAim.Target;
+        public CameraAim AimMode { get; set => Set(ref field, value, nameof(AimMode), nameof(AimsByOrbit), nameof(HasPosition), nameof(HasTarget), nameof(HasAngles), nameof(HasFocusDistance)); } = CameraAim.Target;
 
         public bool AimsByOrbit => AimMode == CameraAim.Orbit;
 
@@ -97,6 +98,22 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(IsFieldOfViewEnabled), true)]
         public CameraFovStyle FovStyle { get; set => Set(ref field, value); } = CameraFovStyle.Angle;
 
+        [Display(GroupName = Focus, Name = "ぼけの強さ", Description = "とても遠い物のぼけの半径で、0 ではぼかしません", Order = AfterGeneral)]
+        [AnimationSlider("F1", "px", 0, 50)]
+        public Animation Blur { get; } = new(0, 0, 1000);
+
+        [Display(GroupName = Focus, Name = "注目点に合わせる", Description = "注目点にピントを合わせます", Order = AfterGeneral)]
+        [ToggleSlider]
+        [ShowPropertyEditorWhen(nameof(HasTarget), true)]
+        public bool FocusesOnTarget { get; set => Set(ref field, value, nameof(FocusesOnTarget), nameof(HasFocusDistance)); } = true;
+
+        public bool HasFocusDistance => !HasTarget || !FocusesOnTarget;
+
+        [Display(GroupName = Focus, Name = "ピントの距離", Description = "カメラからピントの合う所までの距離", Order = AfterGeneral)]
+        [AnimationSlider("F1", "px", 100, 5000)]
+        [ShowPropertyEditorWhen(nameof(HasFocusDistance), true)]
+        public Animation FocusDistance { get; } = new(DefaultZ, 1, 1000000);
+
         [Display(GroupName = Hand, Name = "手ブレ", Description = "カメラを手で持ったように細かく揺らします", Order = AfterGeneral)]
         [ToggleSlider]
         public bool IsShakeEnabled { get; set => Set(ref field, value); }
@@ -137,7 +154,26 @@ namespace YMM43D.Project.Items
 
         public override TimeSpan ContentLength => TimeSpan.Zero;
 
-        public CameraState GetState(in FrameContext itemTime) => Shaken(GetAim(itemTime), itemTime);
+        public CameraState GetState(in FrameContext itemTime)
+        {
+            var aim = GetAim(itemTime);
+
+            return Shaken(aim, itemTime) with { Lens = GetLens(aim, itemTime) };
+        }
+
+        private CameraLens GetLens(in CameraState aim, in FrameContext itemTime)
+        {
+            var blur = Blur.GetFloat(itemTime);
+
+            if (blur <= 0f)
+                return default;
+
+            var focus = HasFocusDistance
+                ? WorldScale.ToWorld(FocusDistance.GetFloat(itemTime))
+                : Vector3.Distance(aim.Position, ToWorld(TargetX, TargetY, TargetZ, itemTime));
+
+            return new CameraLens(focus, blur);
+        }
 
         public CameraState GetAim(in FrameContext itemTime)
         {
@@ -274,7 +310,7 @@ namespace YMM43D.Project.Items
             };
         }
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [X, Y, Z, TargetX, TargetY, TargetZ, Distance, Yaw, Pitch, Roll, FieldOfView, ShakeShift, ShakeTurn, ShakeSpeed];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [X, Y, Z, TargetX, TargetY, TargetZ, Distance, Yaw, Pitch, Roll, FieldOfView, Blur, FocusDistance, ShakeShift, ShakeTurn, ShakeSpeed];
 
         public override IAsyncEnumerable<ExoItem> GetExoItemsAsync(ExoOutputDescription outputDescription) => AsyncEnumerable.Empty<ExoItem>();
 

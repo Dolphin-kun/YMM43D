@@ -89,18 +89,7 @@ namespace YMM43D.Player
             if (alive is null || item is not ShapeItem { ShapeParameter: ShapeParameter3DBase { HasParent: true } shape })
                 return null;
 
-            IVideoItem? found = null;
-
-            foreach (var other in alive)
-            {
-                if (ReferenceEquals(other, item) || other is not ShapeItem { ShapeParameter: ShapeParameter3DBase candidate } || candidate.ItemId != shape.ParentId)
-                    continue;
-
-                if (found is null || Math.Abs(other.Layer - item.Layer) < Math.Abs(found.Layer - item.Layer))
-                    found = other;
-            }
-
-            return found;
+            return ItemLookup.Find(alive, shape.ParentId, item, frame);
         }
 
         public IReadOnlyList<GroupItem> GetGroups(IItem item)

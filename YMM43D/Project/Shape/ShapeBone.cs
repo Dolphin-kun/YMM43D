@@ -6,7 +6,19 @@ namespace YMM43D.Project.Shape
 {
     public sealed class ShapeBone : Animatable
     {
-        public string Name { get; set => Set(ref field, value ?? string.Empty); } = "骨";
+        public string Name
+        {
+            get;
+            set
+            {
+                var before = field;
+
+                if (Set(ref field, value ?? string.Empty))
+                    Renamed?.Invoke(this, before);
+            }
+        } = "骨";
+
+        internal event Action<ShapeBone, string>? Renamed;
 
         public string Parent { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
 

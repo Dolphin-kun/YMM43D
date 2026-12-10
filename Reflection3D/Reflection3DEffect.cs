@@ -9,7 +9,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Reflection3D
 {
-    [VideoEffect("反射3D", ["3D"], ["反射", "映り込み", "鏡", "鏡面", "水面", "水たまり", "床", "テーブル", "つや", "reflection", "mirror", "water"])]
+    [VideoEffect("反射3D", [VideoEffect3DCategories.Preview3D], ["反射", "映り込み", "鏡", "鏡面", "水面", "水たまり", "床", "テーブル", "つや", "reflection", "mirror", "water"])]
     public class Reflection3DEffect : VideoEffect3DBase
     {
         private const string Look = "映り込み";
@@ -53,7 +53,7 @@ namespace Reflection3D
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation RippleSpeed { get; } = new(30, 0, 1000);
 
-        [Display(GroupName = Drawing, Name = "映り込みの細かさ", Description = "映り込みを描く解像度で、下げると軽くなります")]
+        [Display(GroupName = Drawing, Name = "解像度", Description = "映り込みを描く解像度で、下げると軽くなります")]
         [TextBoxSlider("F0", "%", LeastQuality, MostQuality)]
         [Range(LeastQuality, MostQuality)]
         public int Quality { get; set => Set(ref field, Math.Clamp(value, LeastQuality, MostQuality)); } = MostQuality;

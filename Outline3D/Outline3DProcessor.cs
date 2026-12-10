@@ -134,7 +134,7 @@ namespace Outline3D
                 return;
             }
 
-            var time = EffectDescription is { } description ? FrameContext.FromItem(description) : item.Time;
+            var time = item.Time;
 
             if (GetSourceBounds(time) is { IsEmpty: false } bounds)
                 pass.Draw(render, item, bounds, GetLook(time, render.Device), DrawSource);

@@ -39,10 +39,10 @@ float4 main(PS_INPUT input) : SV_Target
                  : float3(0, 0, 0);
 
     float3 normal = any(shape != 0.0)
-        ? mul(float4(shape, 0.0), WorldInverse).xyz
+        ? mul(float4(shape, 0.0), NormalMatrix).xyz
         : input.Nrm;
 
-    rgb = ApplyLight(rgb, normal, input.World);
+    rgb = ApplyLight(rgb, normal, input.World, input.Position);
     rgb = ApplyFog(rgb, input.World);
 
     return float4(rgb, alpha);

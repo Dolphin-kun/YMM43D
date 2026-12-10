@@ -14,16 +14,18 @@ namespace YMM43D.Player
 
         public static SceneLighting Resolve(Timeline timeline) => Resolve(timeline, timeline.CurrentFrame, Math.Max(1, timeline.VideoInfo.FPS));
 
-        public static SceneLighting Resolve(Timeline? timeline, int frame, int fps)
+        public static SceneLighting Resolve(Timeline? timeline, int frame, int fps) => Resolve(timeline, frame, fps, GroupLookup.Build(timeline, frame, fps));
+
+        public static SceneLighting Resolve(Timeline? timeline, int frame, int fps, in GroupLookup groups)
         {
             if (timeline?.Items is not { } items)
                 return SceneLighting.Default;
 
             var lights = new List<SceneLight>();
             var flashes = new List<SceneLight>();
-            var groups = GroupLookup.Build(timeline, frame, fps);
 
             IItem? environmentItem = null;
+            IItem? skyItem = null;
 
             foreach (var item in items)
             {
@@ -37,6 +39,9 @@ namespace YMM43D.Player
 
                 if (item is IVideoItem video)
                     AddPlacedLights(video, itemTime, groups, lights, flashes);
+
+                if (item is ShapeItem { ShapeParameter: ISceneSky } && (skyItem is null || item.Layer > skyItem.Layer))
+                    skyItem = item;
 
                 if (item is not ISceneEnvironment)
                     continue;
@@ -52,8 +57,10 @@ namespace YMM43D.Player
 
             lights.AddRange(flashes);
 
+            var mirror = skyItem is ShapeItem { ShapeParameter: ISceneSky sky } ? sky.GetSky(FrameContext.ForItem(skyItem, frame, fps)) : SceneMirror.None;
+
             if (environmentItem is not ISceneEnvironment environment)
-                return new SceneLighting(lights, SceneLighting.Default.Ambient, SceneFog.None);
+                return new SceneLighting(lights, SceneLighting.Default.Ambient, SceneFog.None, mirror: mirror);
 
             var time = FrameContext.ForItem(environmentItem, frame, fps);
 
@@ -63,7 +70,9 @@ namespace YMM43D.Player
                 environment.GetFog(time),
                 environment.ShadowResolution,
                 environment.GetGround(time),
-                environment.GetMirror(time));
+                mirror,
+                environment.GetTone(time),
+                environment.GetOcclusion(time));
         }
 
         private static void AddPlacedLights(IVideoItem video, in FrameContext itemTime, in GroupLookup groups, List<SceneLight> lights, List<SceneLight> flashes)
