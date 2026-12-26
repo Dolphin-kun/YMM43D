@@ -1,5 +1,4 @@
 using YMM43D.Player;
-using YMM43D.Plugin;
 using YukkuriMovieMaker.Project.Items;
 
 namespace YMM43D.Controls.ItemPicker
@@ -8,28 +7,25 @@ namespace YMM43D.Controls.ItemPicker
     {
         private const string Missing = "見つからないアイテム";
 
-        public static IReadOnlyList<NamedChoice<string>> Build(IReadOnlyCollection<IItem> selves, IEnumerable<string> kept, Func<ShapeParameter3DBase, bool> accepts)
+        public static IReadOnlyList<ItemChoice> Build(IItem? self, IEnumerable<string> kept, Func<IVideoItem, bool> accepts)
         {
-            List<NamedChoice<string>> made = [new(string.Empty, "なし")];
+            var ids = kept.Where(id => id.Length > 0).Distinct().ToArray();
+            List<ItemChoice> made = [new(string.Empty, "なし")];
 
-            if (selves.FirstOrDefault() is { } first && TimelineLookup.Holding(first) is { } timeline)
+            if (self is not null && TimelineLookup.Holding(self) is { } timeline)
             {
-                foreach (var item in timeline.Items.OfType<ShapeItem>().OrderBy(item => item.Layer).ThenBy(item => item.Frame))
-                {
-                    if (item.ShapeParameter is not ShapeParameter3DBase shape || selves.Contains(item) || !accepts(shape))
-                        continue;
+                var chosen = ids.Select(id => ItemLookup.Find(timeline, id, self)).ToArray();
 
-                    made.Add(new NamedChoice<string>(shape.ItemId, $"レイヤー {item.Layer}：{(item.Remark.Length > 0 ? item.Remark : item.Label)}"));
+                foreach (var item in timeline.Items.OfType<IVideoItem>().Where(item => ItemLookup.IdOf(item).Length > 0 && accepts(item)).OrderBy(item => item.Layer).ThenBy(item => item.Frame))
+                {
+                    var value = chosen.Contains(item) || !ItemLookup.IsShared(timeline.Items, item) ? ItemLookup.IdOf(item) : ItemLookup.NewId();
+
+                    if (made.All(choice => choice.Value != value))
+                        made.Add(new ItemChoice(value, $"レイヤー {item.Layer}：{(item.Remark.Length > 0 ? item.Remark : item.Label)}", item));
                 }
             }
 
-            foreach (var id in kept.Distinct())
-            {
-                if (id.Length > 0 && made.All(choice => choice.Value != id))
-                    made.Add(new NamedChoice<string>(id, Missing));
-            }
-
-            return made;
+            return [.. made, .. ids.Where(id => made.All(choice => choice.Value != id)).Select(id => new ItemChoice(id, Missing))];
         }
     }
 }

@@ -3,6 +3,7 @@ using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using YMM43D.Commons;
+using YukkuriMovieMaker.Commons;
 
 namespace LiquidGlass3D
 {
@@ -13,10 +14,9 @@ namespace LiquidGlass3D
         private const int MaxCaptureSize = 4096;
         private const float DepthMargin = 1e-3f;
 
-        private ID3D11Texture2D? color;
+        private DisposeCollector? made;
         private ID3D11RenderTargetView? colorTarget;
         private ID3D11ShaderResourceView? colorView;
-        private ID3D11Texture2D? depth;
         private ID3D11DepthStencilView? depthTarget;
         private int width;
         private int height;
@@ -117,13 +117,7 @@ namespace LiquidGlass3D
                             continue;
                     }
 
-                    try
-                    {
-                        occluder.Provider.Draw(capturing, new DrawContext3D { World = occluder.World, Opacity = 1f, Time = occluder.Time });
-                    }
-                    catch
-                    {
-                    }
+                    occluder.Draw(capturing);
                 }
             }
             finally
@@ -150,7 +144,9 @@ namespace LiquidGlass3D
             height = newHeight;
             mipLevels = (int)MathF.Floor(MathF.Log2(Math.Max(width, height))) + 1;
 
-            color = device.CreateTexture2D(new Texture2DDescription
+            made = new DisposeCollector();
+
+            var color = made.CollectEx(device.CreateTexture2D(new Texture2DDescription
             {
                 Width = width,
                 Height = height,
@@ -161,11 +157,12 @@ namespace LiquidGlass3D
                 Usage = ResourceUsage.Default,
                 BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
                 MiscFlags = ResourceOptionFlags.GenerateMips,
-            });
-            colorTarget = device.CreateRenderTargetView(color);
-            colorView = device.CreateShaderResourceView(color);
+            }));
 
-            depth = device.CreateTexture2D(new Texture2DDescription
+            colorTarget = made.CollectEx(device.CreateRenderTargetView(color));
+            colorView = made.CollectEx(device.CreateShaderResourceView(color));
+
+            var depth = made.CollectEx(device.CreateTexture2D(new Texture2DDescription
             {
                 Width = width,
                 Height = height,
@@ -175,25 +172,20 @@ namespace LiquidGlass3D
                 SampleDescription = new SampleDescription(1, 0),
                 Usage = ResourceUsage.Default,
                 BindFlags = BindFlags.DepthStencil,
-            });
-            depthTarget = device.CreateDepthStencilView(depth);
+            }));
+
+            depthTarget = made.CollectEx(device.CreateDepthStencilView(depth));
         }
 
         private void Release()
         {
             captured = default;
 
-            colorView?.Dispose();
-            colorTarget?.Dispose();
-            color?.Dispose();
-            depthTarget?.Dispose();
-            depth?.Dispose();
-
-            colorView = null;
+            made?.Dispose();
+            made = null;
             colorTarget = null;
-            color = null;
+            colorView = null;
             depthTarget = null;
-            depth = null;
         }
 
         public void Dispose() => Release();

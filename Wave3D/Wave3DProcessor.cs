@@ -1,6 +1,6 @@
 using System.Numerics;
 using YMM43D.Commons;
-using YMM43D.Plugin;
+using YMM43D.Plugin.Deform;
 using YukkuriMovieMaker.Commons;
 
 namespace Wave3D
@@ -9,7 +9,7 @@ namespace Wave3D
     {
         private readonly Wave3DEffect effect = effect;
 
-        protected override string ShaderName => "Wave.hlsl";
+        protected override string ShaderName => "Wave";
 
         protected override bool IsUnlit => effect.IsUnlit;
 

@@ -32,6 +32,7 @@ namespace YMM43D.Player
             SceneLighting lighting,
             IReadOnlyList<SceneDepthCollector.Occluder> casters,
             object requester,
+            in Matrix4x4 mainView,
             IGraphicsDevicesAndContext? sourceDevices = null,
             bool forPreview = false)
         {
@@ -42,7 +43,7 @@ namespace YMM43D.Player
             var maps = ShadowMapArray.For(device, lighting.ShadowResolution, CountSlices(lights), forPreview);
             var cache = (forPreview ? previewCaches : caches).Get(device);
 
-            if (cache.TryReuse(lighting, casters, maps, requester) is { } reused)
+            if (cache.TryReuse(lighting, casters, maps, requester, mainView) is { } reused)
             {
                 maps.Bind(context);
                 return reused;
@@ -90,7 +91,7 @@ namespace YMM43D.Player
                             var (forward, up) = PointFaces[face];
                             var faceView = Matrix4x4.CreateLookAt(light.Vector, light.Vector + forward, up);
 
-                            Draw(device, context, maps, slice + face, casters, sourceDevices, faceView, faceProjection);
+                            Draw(device, context, maps, slice + face, casters, sourceDevices, mainView, faceView, faceProjection);
                         }
 
                         placed[i] = light.PlacedAt(slice, radius, Matrix4x4.Identity);
@@ -100,7 +101,7 @@ namespace YMM43D.Player
                         if (!TryLookFrom(light, bounds, out var view, out var projection))
                             continue;
 
-                        Draw(device, context, maps, slice, casters, sourceDevices, view, projection);
+                        Draw(device, context, maps, slice, casters, sourceDevices, mainView, view, projection);
 
                         placed[i] = light.PlacedAt(slice, radius, view * projection);
                     }
@@ -122,7 +123,7 @@ namespace YMM43D.Player
 
             var built = new SceneLighting(placed, lighting.Ambient, lighting.Fog, lighting.ShadowResolution, lighting.Ground, lighting.Mirror, lighting.Tone, lighting.Occlusion);
 
-            cache.Remember(lighting, casters, maps, built, requester);
+            cache.Remember(lighting, casters, maps, built, requester, mainView);
 
             return built;
         }
@@ -167,6 +168,7 @@ namespace YMM43D.Player
             int slice,
             IReadOnlyList<SceneDepthCollector.Occluder> casters,
             IGraphicsDevicesAndContext? sourceDevices,
+            in Matrix4x4 mainView,
             in Matrix4x4 view,
             in Matrix4x4 projection)
         {
@@ -176,10 +178,10 @@ namespace YMM43D.Player
             context.ClearDepthStencilView(target, DepthStencilClearFlags.Depth, 1f, 0);
             context.RSSetViewport(new Viewport(0, 0, maps.Size, maps.Size));
 
-            var render = new Render3DContext(device, context, view, projection) { SourceDevices = sourceDevices };
+            var render = new Render3DContext(device, context, view, projection) { MainView = mainView, SourceDevices = sourceDevices };
 
             foreach (var caster in casters)
-                caster.DrawDepth(render);
+                caster.Draw(render, true);
         }
 
         private static WorldBounds Cover(IReadOnlyList<SceneDepthCollector.Occluder> casters)
@@ -276,11 +278,13 @@ namespace YMM43D.Player
             private SceneDepthCollector.Occluder[] casters = [];
             private ShadowMapArray? drawnInto;
             private SceneLighting? result;
+            private Matrix4x4 viewedFrom;
 
-            public SceneLighting? TryReuse(SceneLighting lighting, IReadOnlyList<SceneDepthCollector.Occluder> current, ShadowMapArray maps, object requester)
+            public SceneLighting? TryReuse(SceneLighting lighting, IReadOnlyList<SceneDepthCollector.Occluder> current, ShadowMapArray maps, object requester, in Matrix4x4 mainView)
             {
                 if (result is null
                     || !ReferenceEquals(drawnInto, maps)
+                    || viewedFrom != mainView
                     || !Matches(lighting, current)
                     || !served.Add(requester))
                 {
@@ -290,9 +294,10 @@ namespace YMM43D.Player
                 return result;
             }
 
-            public void Remember(SceneLighting lighting, IReadOnlyList<SceneDepthCollector.Occluder> current, ShadowMapArray maps, SceneLighting built, object requester)
+            public void Remember(SceneLighting lighting, IReadOnlyList<SceneDepthCollector.Occluder> current, ShadowMapArray maps, SceneLighting built, object requester, in Matrix4x4 mainView)
             {
                 source = lighting;
+                viewedFrom = mainView;
                 casters = [.. current];
                 drawnInto = maps;
                 result = built;
@@ -318,7 +323,8 @@ namespace YMM43D.Player
                 {
                     if (!ReferenceEquals(casters[i].Provider, current[i].Provider)
                         || casters[i].World != current[i].World
-                        || casters[i].Time.Frame != current[i].Time.Frame)
+                        || casters[i].Time.Frame != current[i].Time.Frame
+                        || casters[i].IsAwaited != current[i].IsAwaited)
                     {
                         return false;
                     }

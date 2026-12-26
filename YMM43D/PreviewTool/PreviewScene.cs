@@ -36,7 +36,15 @@ namespace YMM43D.PreviewTool
 
         public IReadOnlyCollection<IVideoItem> Selection { get; init; } = [];
 
-        public int SelectedBone { get; init; } = -1;
+        public bool IsPosing { get; init; }
+
+        public bool ShowsAllBones { get; init; }
+
+        public IReadOnlySet<IVideoItem>? ParentChoices { get; init; }
+
+        public int HoveredParent { get; init; } = -1;
+
+        public IReadOnlyList<(Vector3 From, Vector3 To)> ParentLinks { get; init; } = [];
 
         public bool ShowsMesh { get; init; }
 

@@ -6,7 +6,7 @@ using YMM43D.Commons;
 using YMM43D.Graphics;
 using YukkuriMovieMaker.Commons;
 
-namespace YMM43D.Plugin
+namespace YMM43D.Plugin.Deform
 {
     public sealed class DeformMesh : IMesh
     {

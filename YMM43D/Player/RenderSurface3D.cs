@@ -1,5 +1,4 @@
 ﻿using Vortice.Direct2D1;
-using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using YMM43D.Commons;
@@ -16,6 +15,7 @@ namespace YMM43D.Player
 
         private DisposeCollector? disposer;
         private DeviceLease? lease;
+        private DepthLayer? depth;
         private IDXGIKeyedMutex? writeMutex;
         private IDXGIKeyedMutex? readMutex;
         private nint ymmDeviceKey;
@@ -25,9 +25,7 @@ namespace YMM43D.Player
 
         public ID3D11RenderTargetView? RenderTargetView { get; private set; }
 
-        public ID3D11DepthStencilView? DepthStencilView { get; private set; }
-
-        public ID3D11ShaderResourceView? DepthView { get; private set; }
+        internal DepthLayer? Depth => depth ??= disposer?.CollectEx(new DepthLayer(lease!.Value.Device, Size.Width, Size.Height));
 
         public ID2D1Bitmap1? Bitmap { get; private set; }
 
@@ -75,20 +73,6 @@ namespace YMM43D.Player
             RenderTargetView = made.CollectEx(device.CreateRenderTargetView(renderTarget));
             writeMutex = made.CollectEx(renderTarget.QueryInterface<IDXGIKeyedMutex>());
 
-            var depthDesc = colorDesc with
-            {
-                Format = Format.R24G8_Typeless,
-                BindFlags = BindFlags.DepthStencil | BindFlags.ShaderResource,
-                MiscFlags = ResourceOptionFlags.None,
-            };
-
-            var depthBuffer = made.CollectEx(device.CreateTexture2D(depthDesc));
-            var stencilDesc = new DepthStencilViewDescription(depthBuffer, DepthStencilViewDimension.Texture2D, Format.D24_UNorm_S8_UInt);
-            var viewDesc = new ShaderResourceViewDescription(depthBuffer, ShaderResourceViewDimension.Texture2D, Format.R24_UNorm_X8_Typeless);
-
-            DepthStencilView = made.CollectEx(device.CreateDepthStencilView(depthBuffer, stencilDesc));
-            DepthView = made.CollectEx(device.CreateShaderResourceView(depthBuffer, viewDesc));
-
             using var dxgiResource = renderTarget.QueryInterface<IDXGIResource>();
             var sharedTexture = made.CollectEx(ymmDevice.OpenSharedResource<ID3D11Texture2D>(dxgiResource.SharedHandle));
             readMutex = made.CollectEx(sharedTexture.QueryInterface<IDXGIKeyedMutex>());
@@ -119,6 +103,30 @@ namespace YMM43D.Player
             writeMutex.ReleaseSync(KeyedMutexes.ReadKey);
 
             holdsReadLock = readMutex is not null && TryAcquire(readMutex, KeyedMutexes.ReadKey);
+        }
+
+        public void Overwrite(IGraphicsDevicesAndContext ymmDevices, ID3D11DeviceContext context, ID3D11Texture2D painted)
+        {
+            using var multithread = ymmDevices.D2D.Factory.QueryInterface<ID2D1Multithread>();
+
+            multithread.Enter();
+
+            try
+            {
+                if (RenderTargetView is null || !BeginWrite())
+                    return;
+
+                using var target = RenderTargetView.Resource;
+
+                context.CopyResource(target, painted);
+                context.Flush();
+
+                EndWrite();
+            }
+            finally
+            {
+                multithread.Leave();
+            }
         }
 
         public void Dispose()
@@ -181,8 +189,7 @@ namespace YMM43D.Player
             }
 
             Bitmap = null;
-            DepthStencilView = null;
-            DepthView = null;
+            depth = null;
             RenderTargetView = null;
             Size = default;
         }

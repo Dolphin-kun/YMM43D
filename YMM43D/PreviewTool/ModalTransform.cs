@@ -10,11 +10,9 @@ namespace YMM43D.PreviewTool
     {
         private const float RadiusStep = 1.15f;
 
-        private const int CustomAxis = 3;
-
-        private static readonly string[] AxisNames = ["X", "Y", "Z"];
-
         private readonly TypedNumber typed = new();
+        private readonly AxisLock axis = new();
+        private readonly TurnMeter meter = new();
 
         private Shape3DParameter? parameter;
         private MeshTopology? original;
@@ -22,15 +20,8 @@ namespace YMM43D.PreviewTool
         private MeshSnapper? snapper;
         private MeshSelection? selection;
         private Matrix4x4 toWorld;
-        private Matrix4x4 facing = Matrix4x4.Identity;
         private Vector2 startMouse;
         private Vector2 mouse;
-        private float turned;
-        private float lastAngle;
-        private int axis = -1;
-        private bool plane;
-        private bool local;
-        private Vector3 custom;
         private SnapTargets snapped;
 
         public bool IsActive => parameter is not null;
@@ -41,7 +32,7 @@ namespace YMM43D.PreviewTool
 
         public Vector3 Pivot => transformer?.Pivot ?? Vector3.Zero;
 
-        public Vector2 PivotScreen { get; private set; }
+        public Vector2 PivotScreen => meter.Center;
 
         public Vector2 Mouse => mouse;
 
@@ -75,16 +66,11 @@ namespace YMM43D.PreviewTool
             selection = chosen;
             snapper = snaps;
             toWorld = edit.ToWorld;
-            facing = Facing(edit.ToWorld);
+            axis.Begin(Facing(edit.ToWorld));
             transformer = new MeshTransformer(mesh, edit.ToWorld, chosen, pivot, cursor, proportional);
             Kind = kind;
             startMouse = mouse = at;
-            PivotScreen = view.ToScreen(transformer.Pivot) ?? at;
-            turned = 0f;
-            lastAngle = AngleOf(at);
-            axis = -1;
-            plane = false;
-            local = false;
+            meter.Begin(view.ToScreen(transformer.Pivot) ?? at, at);
             snapped = SnapTargets.None;
             typed.Clear();
 
@@ -125,7 +111,7 @@ namespace YMM43D.PreviewTool
                     return ModalResult.Confirmed;
 
                 case Key.X or Key.Y or Key.Z:
-                    Lock(key - Key.X, (modifiers & ModifierKeys.Shift) != 0);
+                    axis.Press(key - Key.X, (modifiers & ModifierKeys.Shift) != 0);
                     return ModalResult.Handled;
 
                 case Key.G or Key.R or Key.S:
@@ -155,16 +141,7 @@ namespace YMM43D.PreviewTool
             }
         }
 
-        public void LockTo(in Vector3 direction)
-        {
-            if (direction.LengthSquared() < 1e-12f)
-                return;
-
-            custom = Vector3.Normalize(direction);
-            axis = CustomAxis;
-            plane = false;
-            local = false;
-        }
+        public void LockTo(in Vector3 direction) => axis.Fix(direction, "法線の向き");
 
         public void Widen(float ratio)
         {
@@ -187,23 +164,7 @@ namespace YMM43D.PreviewTool
             End();
         }
 
-        public IEnumerable<(Vector3 Direction, int Axis)> Guides()
-        {
-            if (!IsActive || axis < 0)
-                yield break;
-
-            if (!plane || Kind is TransformKind.Rotate || axis == CustomAxis)
-            {
-                yield return (AxisOf(axis), axis);
-                yield break;
-            }
-
-            for (var i = 0; i < 3; i++)
-            {
-                if (i != axis)
-                    yield return (AxisOf(i), i);
-            }
-        }
+        public IEnumerable<(Vector3 Direction, int Axis)> Guides() => IsActive ? axis.Guides(Kind is TransformKind.Rotate) : [];
 
         private void End()
         {
@@ -216,37 +177,12 @@ namespace YMM43D.PreviewTool
             Status = string.Empty;
         }
 
-        private void Lock(int index, bool asPlane)
-        {
-            if (axis == CustomAxis)
-                axis = -1;
-
-            if (axis == index && plane == asPlane)
-            {
-                if (!local)
-                {
-                    local = true;
-                }
-                else
-                {
-                    axis = -1;
-                    local = false;
-                }
-
-                return;
-            }
-
-            axis = index;
-            plane = asPlane;
-            local = false;
-        }
-
         private Vector3[] Move(in ViewSnapshot view, in SnapSettings snap)
         {
             var shift = Shift(view, snap);
             var pixels = WorldScale.ToPixelOffset(shift);
 
-            Status = $"移動　X {pixels.X:F1}　Y {pixels.Y:F1}　Z {pixels.Z:F1} px{LockText()}{TypedText(" px")}{SnapText()}{RadiusText()}";
+            Status = $"移動　X {pixels.X:F1}　Y {pixels.Y:F1}　Z {pixels.Z:F1} px{axis.Text(false)}{TypedText(" px")}{SnapText()}{RadiusText()}";
 
             return transformer!.Translate(shift);
         }
@@ -256,55 +192,18 @@ namespace YMM43D.PreviewTool
             var pivot = transformer!.Pivot;
 
             if (typed.HasValue)
-            {
-                var along = axis >= 0 && !plane ? axis : axis >= 0 ? (axis + 1) % 3 : 0;
-                var sign = !local && along == 1 ? -1f : 1f;
+                return axis.Typed(typed.Value);
 
-                return AxisOf(along) * WorldScale.ToWorld(typed.Value) * sign;
-            }
-
-            var shift = Vector3.Zero;
-
-            if (view.Ray(startMouse) is { } from && view.Ray(mouse) is { } to)
-            {
-                if (axis >= 0 && !plane)
-                {
-                    var direction = AxisOf(axis);
-
-                    if (TransformGizmo.ClosestOnAxis(from, pivot, direction) is { } start
-                        && TransformGizmo.ClosestOnAxis(to, pivot, direction) is { } end)
-                    {
-                        shift = direction * (end - start);
-                    }
-                }
-                else
-                {
-                    var normal = axis >= 0 ? AxisOf(axis) : -view.Forward;
-
-                    if (from.IntersectPlane(pivot, normal) is { } start && to.IntersectPlane(pivot, normal) is { } end)
-                        shift = end - start;
-                }
-            }
+            var shift = axis.Shift(view, startMouse, mouse, pivot);
 
             if (snap.SnapsToElements && snapper?.Find(mouse, view, snap.Targets) is { } hit)
             {
                 snapped = hit.Kind;
 
-                return Constrain(hit.Point - BaseFor(snap.Base, hit.Point));
+                return axis.Constrain(hit.Point - BaseFor(snap.Base, hit.Point));
             }
 
-            return snap.SnapsToIncrement ? Constrain(snap.Grid.SnapShift(pivot, shift)) : shift;
-        }
-
-        private Vector3 Constrain(in Vector3 shift)
-        {
-            if (axis < 0)
-                return shift;
-
-            var direction = AxisOf(axis);
-            var along = direction * Vector3.Dot(shift, direction);
-
-            return plane ? shift - along : along;
+            return snap.SnapsToIncrement ? axis.Constrain(snap.Grid.SnapShift(pivot, shift)) : shift;
         }
 
         private Vector3 BaseFor(SnapBase wanted, in Vector3 target)
@@ -344,22 +243,16 @@ namespace YMM43D.PreviewTool
 
         private Vector3[] Rotate(in ViewSnapshot view, in SnapSettings snap)
         {
-            var angle = AngleOf(mouse);
-            var step = angle - lastAngle;
-
-            step -= MathF.Tau * MathF.Round(step / MathF.Tau);
-            lastAngle = angle;
-            turned += step;
+            meter.Follow(mouse);
 
             var toward = -view.Forward;
-            var direction = axis >= 0 ? AxisOf(axis) : toward;
-            var sign = Vector3.Dot(direction, toward) >= 0f ? -1f : 1f;
-            var degrees = typed.HasValue ? typed.Value : float.RadiansToDegrees(turned * sign);
+            var direction = axis.IsOn ? axis.Direction : toward;
+            var degrees = typed.HasValue ? typed.Value : meter.Degrees(direction, toward);
 
             if (!typed.HasValue && snap.SnapsToIncrement && snap.Grid.AngleStep > 0f)
                 degrees = MathF.Round(degrees / snap.Grid.AngleStep) * snap.Grid.AngleStep;
 
-            Status = $"回転　{degrees:F1}°{LockText()}{TypedText("°")}{RadiusText()}";
+            Status = $"回転　{degrees:F1}°{axis.Text(true)}{TypedText("°")}{RadiusText()}";
 
             return transformer!.Rotate(direction, float.DegreesToRadians(degrees));
         }
@@ -372,73 +265,9 @@ namespace YMM43D.PreviewTool
             if (!typed.HasValue && snap.SnapsToIncrement)
                 ratio = MathF.Round(ratio * 10f) / 10f;
 
-            var factors = new Vector3(ratio);
+            Status = $"拡大　{ratio:F3} 倍{axis.Text(false)}{TypedText(" 倍")}{RadiusText()}";
 
-            if (axis >= 0)
-            {
-                factors = plane ? new Vector3(ratio) : Vector3.One;
-
-                SetComponent(ref factors, axis, plane ? 1f : ratio);
-            }
-
-            Status = $"拡大　{ratio:F3} 倍{LockText()}{TypedText(" 倍")}{RadiusText()}";
-
-            return transformer!.Scale(factors, local ? facing : Matrix4x4.Identity);
-        }
-
-        private static void SetComponent(ref Vector3 value, int index, float component)
-        {
-            switch (index)
-            {
-                case 0:
-                    value.X = component;
-                    break;
-
-                case 1:
-                    value.Y = component;
-                    break;
-
-                default:
-                    value.Z = component;
-                    break;
-            }
-        }
-
-        private Vector3 AxisOf(int index)
-        {
-            if (index == CustomAxis)
-                return custom;
-
-            var unit = index switch
-            {
-                0 => Vector3.UnitX,
-                1 => Vector3.UnitY,
-                _ => Vector3.UnitZ,
-            };
-
-            return local ? Vector3.Normalize(Vector3.TransformNormal(unit, facing)) : unit;
-        }
-
-        private float AngleOf(in Vector2 at)
-        {
-            var away = at - PivotScreen;
-
-            return away.LengthSquared() < 1e-6f ? lastAngle : MathF.Atan2(away.Y, away.X);
-        }
-
-        private string LockText()
-        {
-            if (axis < 0)
-                return string.Empty;
-
-            if (axis == CustomAxis)
-                return "（法線の向き）";
-
-            var space = local ? "ローカル" : "グローバル";
-
-            return plane && Kind is not TransformKind.Rotate
-                ? $"（{AxisNames[axis]} 以外の面・{space}）"
-                : $"（{AxisNames[axis]} 軸・{space}）";
+            return transformer!.Scale(axis.Stretched(ratio), axis.Space);
         }
 
         private string TypedText(string unit) => typed.HasValue ? $"　入力 {typed.Text}{unit}" : string.Empty;

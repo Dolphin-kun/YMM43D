@@ -45,7 +45,7 @@ namespace YMM43D.Commons
             Vector = new Vector4(light.Vector, ToShaderKind(light.Kind)),
             Color = new Vector4(light.Color, light.Reach),
             Cone = new Vector4(light.Axis, Cosine(light.OuterAngle)),
-            Edge = new Vector4(Cosine(light.InnerAngle), light.Shadow.Slice, light.Shadow.Strength, light.Shadow.Radius),
+            Edge = new Vector4(Cosine(light.InnerAngle), light.Shadow.IsPlaced ? light.Shadow.Slice : -1f, light.Shadow.Strength, light.Shadow.Radius),
             Shadow = Matrix4x4.Transpose(light.Shadow.Matrix),
         };
 

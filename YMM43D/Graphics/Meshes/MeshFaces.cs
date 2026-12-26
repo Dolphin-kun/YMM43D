@@ -317,21 +317,7 @@ namespace YMM43D.Graphics.Meshes
                     if (Cross(a, b, c) * sign <= 1e-12f)
                         continue;
 
-                    var blocked = false;
-
-                    foreach (var other in ring)
-                    {
-                        if (other == before || other == here || other == after)
-                            continue;
-
-                        if (Inside(Flat(other), a, b, c, sign))
-                        {
-                            blocked = true;
-                            break;
-                        }
-                    }
-
-                    if (blocked)
+                    if (ring.Exists(other => other != before && other != here && other != after && Inside(Flat(other), a, b, c, sign)))
                         continue;
 
                     var length = Vector3.DistanceSquared(mesh.Points[before], mesh.Points[after]);

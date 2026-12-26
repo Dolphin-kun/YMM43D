@@ -2,19 +2,18 @@
 
 namespace YMM43D.Graphics.Models
 {
-    public readonly record struct ModelSpringJoint(
-        int Bone,
+    public readonly record struct ModelSpringJoint(int Bone, Vector3 Axis, float Length, float Stiffness, float Drag, Vector3 Gravity, float HitRadius = 0f)
+    {
+        public Vector3 Hang { get; init; }
 
-        Vector3 Axis,
-        float Length,
+        public Vector3[]? Touches { get; init; }
 
-        float Stiffness,
+        public ModelSpringLimit? Limit { get; init; }
 
-        float Drag,
+        internal Vector3 Across => Touches is { Length: > 1 } touches ? touches[^1] - touches[^2] : default;
 
-        Vector3 Gravity,
+        internal int TouchCount => Touches?.Length ?? 1;
 
-        float HitRadius = 0f,
-
-        float Slack = 0f);
+        internal Vector3 Touch(int index) => Touches is { } touches ? touches[index] : Axis * Length;
+    }
 }

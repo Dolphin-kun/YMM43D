@@ -1,6 +1,6 @@
 using System.Numerics;
 using YMM43D.Commons;
-using YMM43D.Plugin;
+using YMM43D.Plugin.Deform;
 using YukkuriMovieMaker.Commons;
 
 namespace Fold3D
@@ -11,7 +11,7 @@ namespace Fold3D
 
         private readonly Fold3DEffect effect = effect;
 
-        protected override string ShaderName => "Fold.hlsl";
+        protected override string ShaderName => "Fold";
 
         protected override bool IsUnlit => effect.IsUnlit;
 

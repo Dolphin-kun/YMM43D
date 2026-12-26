@@ -52,6 +52,8 @@ namespace YMM43D.PreviewTool
             I3DProvider provider,
             DrawDescription seed)
         {
+            using var suppression = Provider3DRegistry.SuppressRegistration();
+
             var scene = environment.Scene!;
             var sourceDescription = environment.SourceDescription!;
 
@@ -102,8 +104,7 @@ namespace YMM43D.PreviewTool
                 {
                     if (!sources.TryGetValue(item, out source))
                     {
-                        using (Provider3DRegistry.SuppressRegistration())
-                            source = item.CreateVideoSource(environment.Devices, scene);
+                        source = item.CreateVideoSource(environment.Devices, scene);
 
                         if (source is null)
                             return [];
@@ -126,8 +127,9 @@ namespace YMM43D.PreviewTool
 
                 return parts;
             }
-            catch
+            catch (Exception error)
             {
+                FaultLog.Once("プレビューの元の画像を作れませんでした。", error);
                 sourceRetryAt[item] = Environment.TickCount64 + RetryDelayMs;
             }
 
@@ -155,17 +157,16 @@ namespace YMM43D.PreviewTool
                 if (!chains.TryGetValue(key, out var chain) || !chain.Matches(effects))
                 {
                     ReleaseChain(key);
-
-                    using (Provider3DRegistry.SuppressRegistration())
-                        chain = chains[key] = new EffectChain(effects, environment.Devices);
+                    chain = chains[key] = new EffectChain(effects, environment.Devices);
                 }
 
                 var applied = chain.Apply(sourceImage, description, seed, part, partCount);
                 effectRetryAt.Remove(item);
                 return applied;
             }
-            catch
+            catch (Exception error)
             {
+                FaultLog.Once("プレビューに映像エフェクトを掛けられませんでした。", error);
                 ReleaseChain(key);
                 effectRetryAt[item] = Environment.TickCount64 + RetryDelayMs;
                 return new ItemRenderResult(sourceImage, seed);
@@ -242,8 +243,17 @@ namespace YMM43D.PreviewTool
             public EffectChain(ImmutableList<IVideoEffect> effects, IGraphicsDevicesAndContext devices)
             {
                 this.effects = effects;
-                foreach (var effect in effects)
-                    processors.Add(effect.CreateVideoEffect(devices));
+
+                try
+                {
+                    foreach (var effect in effects)
+                        processors.Add(effect.CreateVideoEffect(devices));
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
             }
 
             public bool Matches(ImmutableList<IVideoEffect> current)

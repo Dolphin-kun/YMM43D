@@ -64,12 +64,13 @@ namespace Outline3D
 
             if (SceneDepthCollector.FindOwner(effectDescription) is { } owner)
             {
-                expectsSolid = SceneDepthCollector.ExpectsSolid(owner);
+                expectsSolid = SceneDepthCollector.IsSolid(owner);
 
                 if (FindPreceding(owner, effectDescription.InputIndex) is { } preceding)
                 {
                     precedingEffect = preceding as VideoEffect3DProcessorBase;
                     solidSource = preceding;
+                    expectsSolid = true;
                 }
                 else
                 {
@@ -147,15 +148,7 @@ namespace Outline3D
         {
             if (solidSource is { } source)
             {
-                source.Draw(render, new DrawContext3D
-                {
-                    World = item.World,
-                    Opacity = item.Opacity,
-                    Blend = item.Blend,
-                    IsAlwaysOnTop = item.IsAlwaysOnTop,
-                    DepthOnly = item.DepthOnly,
-                    Time = item.Time,
-                });
+                source.Draw(render, item with { Texture = null });
 
                 return;
             }
@@ -251,7 +244,10 @@ namespace Outline3D
                 : new Vector2(bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y) * itemPixels;
 
             var pad = (MathF.Max(effect.StrokeThickness.GetFloat(time), 0f) + MathF.Max(effect.Blur.GetFloat(time), 0f) * 2f) * 2f;
-            brushSize = Vector2.Max(extent + new Vector2(pad), Vector2.One);
+            var drawnSize = Vector2.Max(extent + new Vector2(pad), Vector2.One);
+            var isResized = drawnSize != brushSize;
+
+            brushSize = drawnSize;
 
             if (!ReferenceEquals(brushParameter, brush.Parameter))
             {
@@ -264,9 +260,12 @@ namespace Outline3D
 
             var rect = new Rect(-brushSize.X / 2f, -brushSize.Y / 2f, brushSize.X, brushSize.Y);
 
+            var device = (brushLease ??= GraphicsDevicePool.Acquire()).Device;
+
             lock (D2DGate.Sync)
             {
-                brushSource.Update(new BrushSourceDescription(description, rect));
+                if (!brushSource.Update(new BrushSourceDescription(description, rect)) && !isResized && GetBrushTexture(device) is not null)
+                    return;
 
                 var context = Devices.DeviceContext;
                 var previous = context.Target;
@@ -284,8 +283,6 @@ namespace Outline3D
 
                 brushImage.Close();
             }
-
-            var device = (brushLease ??= GraphicsDevicePool.Acquire()).Device;
 
             brushTexture = brushBridge.GetTexture(device, Devices, brushImage, this, out _);
             brushDeviceKey = brushTexture is null ? nint.Zero : device.NativePointer;

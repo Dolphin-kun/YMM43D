@@ -22,7 +22,6 @@ namespace YMM43D.PreviewTool.Rendering
         private static readonly Color4 CursorWhite = new(1f, 1f, 1f, 1f);
         private static readonly Color4 LineColor = new(0.3f, 1f, 0.45f, 1f);
         private static readonly Color4 MarkColor = new(1f, 0.85f, 0.2f, 1f);
-        private static readonly Color4[] AxisColors = [new(0.95f, 0.3f, 0.3f, 1f), new(0.45f, 0.85f, 0.3f, 1f), new(0.3f, 0.55f, 1f, 1f)];
 
         private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> pipelines = new(device => new RenderPipeline<TransformConstants>(device, Vertex.InputElements, new VertexColorMaterial(device)));
 
@@ -39,7 +38,7 @@ namespace YMM43D.PreviewTool.Rendering
 
             foreach (var (direction, axis) in overlay.Axes)
             {
-                Draw(device, context, pipeline, placed, onTop, [overlay.AxisOrigin - direction * AxisReach, overlay.AxisOrigin + direction * AxisReach], AxisColors[Math.Clamp(axis, 0, 2)]);
+                Draw(device, context, pipeline, placed, onTop, [overlay.AxisOrigin - direction * AxisReach, overlay.AxisOrigin + direction * AxisReach], AxisColors.Of(axis));
             }
 
             if (overlay.Cursor is { } cursor)

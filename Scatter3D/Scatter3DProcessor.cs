@@ -28,6 +28,10 @@ namespace Scatter3D
 
         protected override bool UsesGroupMemberBounds => false;
 
+        protected override bool PlacesGroupMember => true;
+
+        protected override Vector3 GetPivot(in FrameContext time) => Vector3.Zero;
+
         protected override void OnUpdating(EffectDescription effectDescription)
         {
             solidSource = Live3D.KeepLast(GroupMemberSolid ?? FindSolidSource(effectDescription), solidSource);
@@ -45,28 +49,20 @@ namespace Scatter3D
             return SceneDepthCollector.FindSources(owner, Devices).FirstOrDefault(source => !ReferenceEquals(source, this));
         }
 
-        protected override bool TryInheritTransform(out Matrix4x4 local, out Matrix4x4 world)
-        {
-            if (GroupMemberProcessor is { } member && member.TryGetPlacement(out var placement))
-            {
-                local = Matrix4x4.Identity;
-                world = placement;
-                return true;
-            }
-
-            return base.TryInheritTransform(out local, out world);
-        }
-
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
             if (Volatile.Read(ref spots) is not { Count: > 0 } found || !resources.TryGet(render.Device, out var shared))
                 return;
 
+            Matrix4x4.Invert(render.MainView, out var cameraWorld);
+
             var turn = item.World with { M41 = 0f, M42 = 0f, M43 = 0f };
-            var matrices = Place(found, item.Time, render.GetCameraPosition());
+            var matrices = Place(found, item.Time, cameraWorld.Translation);
 
             if (solidSource is { } source)
             {
+                turn = GetSolidMatrix(source) * turn;
+
                 if (source is I3DBounds bounded && bounded.GetLocalBounds(item.Time) is { IsEmpty: false } bounds)
                     turn *= Matrix4x4.CreateTranslation(0f, -bounds.Transform(turn).Min.Y, 0f);
 
@@ -101,7 +97,6 @@ namespace Scatter3D
             World = world,
             Opacity = item.Opacity,
             Blend = item.Blend,
-            IsAlwaysOnTop = item.IsAlwaysOnTop,
             DepthOnly = item.DepthOnly,
             Time = item.Time,
             Instances = instances,
@@ -199,7 +194,7 @@ namespace Scatter3D
 
         private float GetReach(in FrameContext itemTime)
         {
-            if (solidSource is I3DBounds solid && solid.GetLocalBounds(itemTime) is { IsEmpty: false } bounds)
+            if (solidSource is I3DBounds solid && solid.GetLocalBounds(itemTime).Transform(GetSolidMatrix(solidSource)) is { IsEmpty: false } bounds)
                 return MathF.Max(bounds.Min.Length(), bounds.Max.Length()) * 2f;
 
             return TryGetSize(out var size, out _) ? WorldScale.ToWorld(new Vector2(size.X / 2f, size.Y).Length()) : 0f;

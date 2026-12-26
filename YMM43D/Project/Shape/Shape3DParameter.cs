@@ -9,33 +9,32 @@ using YMM43D.Controls.MaterialSlots;
 using YMM43D.Controls.ModifierStack;
 using YMM43D.Controls.ShapeBones;
 using YMM43D.Controls.ShapeKeys;
+using YMM43D.Controls.SolidPicker;
 using YMM43D.Graphics.Models;
+using YMM43D.Player;
 using YMM43D.Plugin;
 using YMM43D.Project.Model;
 using YMM43D.Project.Shape.Modifiers;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Plugin.Shape;
-using YukkuriMovieMaker.Player.Video;
+using YukkuriMovieMaker.Json;
 using YukkuriMovieMaker.Project;
+using YukkuriMovieMaker.Project.Items;
 
 namespace YMM43D.Project.Shape
 {
-    internal sealed class Shape3DParameter(SharedDataStore? sharedData) : ShapeParameter3DBase(sharedData), ISceneRotation3D, IBoneHost
+    internal sealed class Shape3DParameter(SharedDataStore? sharedData) : ShapeParameter3DBase(sharedData), ISceneRotation3D, IBoneHost, IBoneSource, IFileItem
     {
         private const string Body = "";
         private const string Rotation = "3D回転";
-        private const string Free = "自由な形";
         private const string Paint = "色";
         private const string Modify = "モディファイア";
         private const string Keys = "シェイプキー";
-        private const string Rig = "骨";
+        private const string Rig = "ボーン";
         private const int AppliedFps = 60;
-        private const int SharpBit = 1;
-        private const int SeamBit = 2;
-        private const float DefaultRadius = 50f;
+        private const float Softness = 1f;
+        private const float Sway = 2f;
 
         [Display(GroupName = Body, Name = "形", Description = "描く立体の種類")]
         [SolidPicker]
@@ -44,7 +43,7 @@ namespace YMM43D.Project.Shape
             get;
             set
             {
-                Set(ref field, value, nameof(Solid), nameof(GroupCount), nameof(IsCurved), nameof(IsTorus), nameof(IsCustom), nameof(IsExtruded));
+                Set(ref field, value, nameof(Solid), nameof(GroupCount), nameof(IsCurved), nameof(IsTorus));
                 plain = null;
             }
         } = SolidKind.Cube;
@@ -53,7 +52,7 @@ namespace YMM43D.Project.Shape
         [AnimationSlider("F1", "px", 0, 500)]
         public Animation Size { get; } = new(100, 0, 100000);
 
-        [Display(GroupName = Body, Name = "分割の細かさ", Description = "丸い形を作る面の細かさで、細かくするほど重くなります")]
+        [Display(GroupName = Body, Name = "分割数", Description = "丸い形を作る面の細かさで、細かくするほど重くなります")]
         [TextBoxSlider("F0", "", Primitives.MinSegments, 64)]
         [ShowPropertyEditorWhen(nameof(IsCurved), true)]
         public int Segments
@@ -79,67 +78,67 @@ namespace YMM43D.Project.Shape
             }
         } = Solids.DefaultThickness;
 
-        public ImmutableList<double> MeshPoints
+        public ImmutableArray<float> MeshPoints
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshPoints), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshPoints), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<int> MeshFaces
+        public ImmutableArray<int> MeshFaces
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshFaces), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshFaces), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<int> MeshSides
+        public ImmutableArray<int> MeshSides
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshSides), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshSides), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<int> MeshGroups
+        public ImmutableArray<int> MeshGroups
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshGroups), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshGroups), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<int> MeshSmooth
+        public ImmutableArray<int> MeshSmooth
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshSmooth), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshSmooth), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<int> MeshLoose
+        public ImmutableArray<int> MeshLoose
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshLoose), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshLoose), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<double> MeshMarks
+        public ImmutableArray<float> MeshMarks
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshMarks), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshMarks), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<double> MeshUvs
+        public ImmutableArray<float> MeshUvs
         {
             get;
-            set { Set(ref field, value ?? [], nameof(MeshUvs), nameof(HasMesh)); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value, nameof(MeshUvs), nameof(HasMesh)); Forget(); }
         } = [];
 
-        public ImmutableList<double> MeshKeys
+        public ImmutableArray<float> MeshKeys
         {
             get;
-            set { Set(ref field, value ?? []); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value); Forget(); }
         } = [];
 
-        public ImmutableList<double> MeshWeights
+        public ImmutableArray<float> MeshWeights
         {
             get;
-            set { Set(ref field, value ?? []); Forget(); }
+            set { Set(ref field, value.IsDefault ? [] : value); Forget(); }
         } = [];
 
-        public bool HasMesh => MeshPoints.Count >= 3;
+        public bool HasMesh => MeshPoints.Length >= 3;
 
         private MeshTopology? edited;
         private MeshTopology? shown;
@@ -147,35 +146,18 @@ namespace YMM43D.Project.Shape
         private int meshVersion;
         private (MeshTopology Basis, float[] Weights, MeshTopology Mixed)? mixed;
         private MeshTopology? plain;
-        private const int WaitsForModifiersMs = 30;
 
-        private readonly EvaluationSlot baked = new();
-        private readonly EvaluationSlot trimmed = new();
-        private readonly EvaluationSlot bare = new();
-        private readonly EvaluationSlot exported = new();
+        private readonly ShapeEvaluator baked = new();
+        private readonly ShapeEvaluator trimmed = new();
+        private readonly ShapeEvaluator bare = new();
+        private readonly ShapeEvaluator exported = new();
 
-        [Display(GroupName = Free, Name = "作り方", Description = "下書きの形を、そのまま奥行きへ押し出すか、縦の軸のまわりに回すか")]
-        [EnumComboBox]
-        [ShowPropertyEditorWhen(nameof(IsCustom), true)]
-        public OutlineForm Form { get; set => Set(ref field, value, nameof(Form), nameof(GroupCount), nameof(IsCurved), nameof(IsExtruded)); } = OutlineForm.Extrude;
-
-        [Display(GroupName = Free, Name = "厚み", Description = "押し出す奥行きで、100% で下書きのいちばん長い差し渡しと同じになります")]
-        [TextBoxSlider("F0", "%", 1, 300)]
-        [ShowPropertyEditorWhen(nameof(IsExtruded), true)]
-        public int Depth { get; set => Set(ref field, Math.Clamp(value, 1, 1000)); } = 50;
-
-        [Display(GroupName = Free, Name = "点の数", Description = "下書きの点の数で、増やすといちばん長い辺の真ん中に足され、減らすと終わりの点から消えます")]
-        [TextBoxSlider("F0", "個", OutlineSolid.MinPoints, 24)]
-        [ShowPropertyEditorWhen(nameof(IsCustom), true)]
-        public int PointCount { get; set => Set(ref field, Math.Clamp(value, OutlineSolid.MinPoints, OutlineSolid.MaxPoints)); } = 4;
-
-        [Display(AutoGenerateField = true)]
-        [ShowPropertyEditorWhen(nameof(IsCustom), true)]
-        public ImmutableList<OutlinePoint> Outline { get; set => Set(ref field, value); } = [];
-
-        public bool IsCustom => Solid == SolidKind.Custom;
-
-        public bool IsExtruded => IsCustom && Form == OutlineForm.Extrude;
+        private readonly PoseCache poses = new();
+        private readonly BonePosing posing = new();
+        private readonly ModelSwing springs = new();
+        private readonly Lock armatureGate = new();
+        private Armed? armed;
+        private int boneVersion;
 
         [Display(GroupName = Rotation, Name = "X")]
         [AnimationSlider("F1", "°", -360, 360)]
@@ -201,24 +183,19 @@ namespace YMM43D.Project.Shape
 
         [Display(GroupName = Paint, Name = "自動スムーズ", Description = "なめらかに見せる面のうち、決めた角度よりきつく折れた辺だけを硬い角として残します")]
         [ToggleSlider]
-        [ShowPropertyEditorWhen(nameof(IsCustom), false)]
-        public bool AutoSmooth { get; set => Set(ref field, value, nameof(AutoSmooth), nameof(ShowsSmoothAngle)); }
+        public bool AutoSmooth { get; set => Set(ref field, value, nameof(AutoSmooth)); }
 
         [Display(GroupName = Paint, Name = "スムーズ角度", Description = "これより緩く折れた辺はなめらかに、きつく折れた辺は硬く見せます")]
         [TextBoxSlider("F0", "°", 0, 180)]
-        [ShowPropertyEditorWhen(nameof(ShowsSmoothAngle), true)]
+        [ShowPropertyEditorWhen(nameof(AutoSmooth), true)]
         public double SmoothAngle { get; set => Set(ref field, Math.Clamp(value, 0, 180)); } = 30;
-
-        public bool ShowsSmoothAngle => AutoSmooth && !IsCustom;
 
         [Display(GroupName = Modify, Name = "")]
         [ModifierStackEditor]
-        [ShowPropertyEditorWhen(nameof(IsCustom), false)]
         public ImmutableList<ShapeModifier> Modifiers { get; set => Set(ref field, value); } = [];
 
         [Display(GroupName = Keys, Name = "")]
         [ShapeKeysEditor]
-        [ShowPropertyEditorWhen(nameof(IsCustom), false)]
         public ImmutableList<ShapeKey> ShapeKeys { get; set => Set(ref field, value); } = [];
 
         public int ActiveShapeKey
@@ -233,7 +210,6 @@ namespace YMM43D.Project.Shape
 
         [Display(GroupName = Rig, Name = "")]
         [ShapeBonesEditor]
-        [ShowPropertyEditorWhen(nameof(IsCustom), false)]
         public ImmutableList<ShapeBone> Bones
         {
             get;
@@ -245,7 +221,8 @@ namespace YMM43D.Project.Shape
                     bone.Renamed -= OnBoneRenamed;
                 }
 
-                Set(ref field, value, nameof(Bones), nameof(HasBones), nameof(IModelHost.Model));
+                Set(ref field, value, nameof(Bones), nameof(HasBones));
+                TouchBones();
 
                 foreach (var bone in field)
                 {
@@ -255,14 +232,17 @@ namespace YMM43D.Project.Shape
             }
         } = [];
 
-        [Display(GroupName = Rig, Name = "")]
-        [BonePoseList]
-        [ShowPropertyEditorWhen(nameof(HasBones), true)]
         public ImmutableList<ModelBonePose> BonePoses { get; set => Set(ref field, value); } = [];
 
         public bool HasBones => Bones.Count > 0;
 
-        private void OnBoneChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(IModelHost.Model));
+        private void OnBoneChanged(object? sender, PropertyChangedEventArgs e) => TouchBones();
+
+        private void TouchBones()
+        {
+            boneVersion++;
+            OnPropertyChanged(nameof(IModelHost.Model));
+        }
 
         private void OnBoneRenamed(ShapeBone bone, string before)
         {
@@ -276,66 +256,56 @@ namespace YMM43D.Project.Shape
             }
 
             if (BonePoses.FirstOrDefault(pose => pose.Name == before) is { } kept)
-                BonePoses = BonePoses.Replace(kept, Renamed(kept, bone.Name));
+                BonePoses = BonePoses.Replace(kept, kept.Copied(bone.Name));
         }
 
-        private static ModelBonePose Renamed(ModelBonePose pose, string name)
+        private ModelData? Armature
         {
-            var renamed = new ModelBonePose(name) { Swings = pose.Swings };
+            get
+            {
+                lock (armatureGate)
+                {
+                    if (armed is not { } known || known.Version != boneVersion)
+                        armed = known = new Armed(boneVersion, ShapeArmature.Build(Bones));
 
-            renamed.RotationX.CopyFrom(pose.RotationX);
-            renamed.RotationY.CopyFrom(pose.RotationY);
-            renamed.RotationZ.CopyFrom(pose.RotationZ);
-
-            return renamed;
+                    return known.Model;
+                }
+            }
         }
 
-        ModelData? IModelHost.Model => ShapeArmature.Build(Bones);
+        ModelData? IModelHost.Model => Armature;
 
-        ModelBonePose IBoneHost.BoneFor(string name)
+        ImmutableList<ModelBonePose> IBoneHost.Poses { get => BonePoses; set => BonePoses = value; }
+
+        BonePosing IBoneHost.Posing => posing;
+
+        bool IBoneSource.IsSwinging => HasBones && BonePoses.Any(pose => pose.Swings);
+
+        internal Matrix4x4[]? GetPose(ModelData model, in FrameContext time, Matrix4x4? world = null)
+            => springs.Apply(model, BonePoses, poses.Get(model, null, 0f, posing.Draft ?? BonePoses, time), time, world, Softness, Sway);
+
+        void IBoneSource.Swing(in FrameContext time, in Matrix4x4 world)
         {
-            if (BonePoses.FirstOrDefault(pose => pose.Name == name) is { } found)
-                return found;
-
-            var made = new ModelBonePose(name);
-
-            BonePoses = BonePoses.Add(made);
-
-            return made;
+            if (Armature is { } model)
+                GetPose(model, time, GetLocalMatrix(time) * world);
         }
 
-        void IBoneHost.DropBoneIfUntouched(string name)
+        private Matrix4x4[]? SkinAt(in FrameContext time) => Armature is { } model ? ModelPose.Skin(model, GetPose(model, time)) : null;
+
+        IReadOnlyList<Matrix4x4>? IBoneSource.GetPose(in FrameContext time) => !IsEditing && Armature is { } model ? GetPose(model, time) : null;
+
+        public override void Repoint(string from, string to)
         {
-            if (BonePoses.FirstOrDefault(pose => pose.Name == name) is { IsUntouched: true } found)
-                BonePoses = BonePoses.Remove(found);
-        }
+            base.Repoint(from, to);
 
-        internal Matrix4x4[]? SkinAt(in FrameContext time) => ShapeArmature.Build(Bones) is { } model ? ShapeArmature.Skin(model, BonePoses, time) : null;
-
-        internal Matrix4x4? BoneShift(string name, in FrameContext time)
-        {
-            if (IsEditing)
-                return Matrix4x4.Identity;
-
-            if (ShapeArmature.Build(Bones) is not { } model)
-                return null;
-
-            var index = Array.FindIndex(model.Bones, bone => bone.Name == name);
-
-            if (index < 0)
-                return null;
-
-            var scale = Matrix4x4.CreateScale(WorldScale.ToWorld(Size.GetFloat(time)));
-
-            return Matrix4x4.Invert(scale, out var back) ? back * ShapeArmature.Skin(model, BonePoses, time)[index] * scale : null;
+            foreach (var modifier in Modifiers.OfType<BooleanModifier>().Where(modifier => modifier.TargetId == from))
+                modifier.TargetId = to;
         }
 
         internal void AddBone(ShapeBone bone)
         {
-            var count = HasMesh ? Basis().Points.Length : 0;
-
-            if (count > 0 && MeshWeights.Count == Bones.Count * count)
-                MeshWeights = MeshWeights.AddRange(Enumerable.Repeat(0.0, count));
+            if (HoldsWeights(out var count))
+                MeshWeights = MeshWeights.AddRange(new float[count]);
 
             Bones = Bones.Add(bone);
         }
@@ -345,12 +315,20 @@ namespace YMM43D.Project.Shape
             if (index < 0 || index >= Bones.Count)
                 return;
 
-            var count = HasMesh ? Basis().Points.Length : 0;
-
-            if (count > 0 && MeshWeights.Count == Bones.Count * count)
+            if (HoldsWeights(out var count))
                 MeshWeights = MeshWeights.RemoveRange(index * count, count);
 
+            var removed = Bones[index];
+
             Bones = Bones.RemoveAt(index);
+
+            if (Bones.Any(bone => bone.Name == removed.Name))
+                return;
+
+            foreach (var child in Bones.Where(bone => bone.Parent == removed.Name))
+                child.Parent = removed.Parent;
+
+            BonePoses = BonePoses.RemoveAll(pose => pose.Name == removed.Name);
         }
 
         internal void MoveBone(int from, int to)
@@ -358,22 +336,17 @@ namespace YMM43D.Project.Shape
             if (from < 0 || to < 0 || from >= Bones.Count || to >= Bones.Count || from == to)
                 return;
 
-            var count = HasMesh ? Basis().Points.Length : 0;
-
-            if (count > 0 && MeshWeights.Count == Bones.Count * count)
-            {
-                var flat = MeshWeights.ToBuilder();
-
-                for (var i = 0; i < count; i++)
-                {
-                    flat[from * count + i] = MeshWeights[to * count + i];
-                    flat[to * count + i] = MeshWeights[from * count + i];
-                }
-
-                MeshWeights = flat.ToImmutable();
-            }
+            if (HoldsWeights(out var count))
+                MeshWeights = MeshLists.SwapBlocks(MeshWeights, from, to, count);
 
             Bones = Bones.SetItem(from, Bones[to]).SetItem(to, Bones[from]);
+        }
+
+        private bool HoldsWeights(out int pointCount)
+        {
+            pointCount = MeshPoints.Length / 3;
+
+            return HasMesh && Bones.Count > 0 && MeshWeights.Length == Bones.Count * pointCount;
         }
 
         internal void AutoWeights()
@@ -381,7 +354,7 @@ namespace YMM43D.Project.Shape
             if (Bones.Count == 0)
                 return;
 
-            MeshWeights = FlattenWeights(ShapeArmature.AutoWeights(Basis(), Bones));
+            MeshWeights = MeshLists.FromWeights(ShapeArmature.AutoWeights(Basis(), Bones));
         }
 
         internal void SetWeights(IReadOnlyCollection<int> vertices, int bone, float weight)
@@ -398,19 +371,17 @@ namespace YMM43D.Project.Shape
                     weights[bone][vertex] = weight;
             }
 
-            MeshWeights = FlattenWeights(weights);
+            MeshWeights = MeshLists.FromWeights(weights);
         }
-
-        private static ImmutableList<double> FlattenWeights(float[][] weights) => [.. weights.SelectMany(weight => weight.Select(value => (double)value))];
 
         internal bool IsEditing { get; set; }
 
-        internal bool UsesEditedGeometry => HasMesh || (!IsCustom && (AutoSmooth || Modifiers.Any(modifier => modifier.IsEnabled)));
+        internal bool UsesEditedGeometry => HasMesh || AutoSmooth || Modifiers.Any(modifier => modifier.IsEnabled);
 
         internal Func<string, int, BooleanTarget?>? Targets { get; set; }
 
-        internal void AimTargets(TimelineItemSourceDescription description)
-            => Targets = Modifiers.Any(modifier => modifier is BooleanModifier { IsEnabled: true }) ? BooleanTargets.Resolve(description, this) : null;
+        internal void AimTargets(in GroupLookup groups, IVideoItem owner)
+            => Targets = Modifiers.Any(modifier => modifier is BooleanModifier { IsEnabled: true }) ? BooleanTargets.Resolve(groups, owner, this) : null;
 
         [Display(GroupName = Paint, Name = "つや", Description = "光が映り込んだ明るい点の強さ")]
         [AnimationSlider("F0", "%", 0, 100)]
@@ -446,11 +417,11 @@ namespace YMM43D.Project.Shape
 
         internal IReadOnlyList<ShapeMaterial> ShownMaterials => UsesMaterials && Materials.Count > 0 ? Materials : [];
 
-        public bool IsCurved => Solids.IsCurved(Solid) || (IsCustom && Form == OutlineForm.Lathe);
+        public bool IsCurved => Solids.IsCurved(Solid);
 
         public bool IsTorus => Solid == SolidKind.Torus;
 
-        internal int GroupCount => IsCustom ? OutlineSolid.GroupCountOf(Form) : Solids.GroupCountOf(Solid);
+        internal int GroupCount => Solids.GroupCountOf(Solid);
 
         internal IReadOnlyList<Color> ResolvedColors => Fill == CubeFill.Solid ? [Color] : FaceColors.Count > 0 ? [.. FaceColors.Select(f => f.Color)] : StoredFaceColors;
 
@@ -462,14 +433,15 @@ namespace YMM43D.Project.Shape
         {
             await base.EndEditAsync();
 
-            SyncOutline();
             SyncFaceColors();
             SyncMaterials();
         }
 
         internal SurfaceGloss GetGloss(in FrameContext time) => IsUnlit ? SurfaceGloss.None : SurfaceGloss.FromPercent(Gloss.GetFloat(time), GlossSharpness.GetFloat(time));
 
-        internal Matrix4x4 GetLocalMatrix(in FrameContext time) => Matrix4x4.CreateScale(WorldScale.ToWorld(Size.GetFloat(time))) * GetTurn(time);
+        internal Matrix4x4 GetLocalMatrix(in FrameContext time) => GetFit(time) * GetTurn(time);
+
+        public Matrix4x4 GetFit(in FrameContext time) => Matrix4x4.CreateScale(WorldScale.ToWorld(Size.GetFloat(time)));
 
         internal MeshTopology ShownMesh()
         {
@@ -527,6 +499,8 @@ namespace YMM43D.Project.Shape
 
         private sealed record Writing(MeshTopology Basis, MeshTopology Display);
 
+        private sealed record Armed(int Version, ModelData? Model);
+
         private Vector3[]? ActiveKeyOf(MeshTopology mesh)
             => mesh.Keys is { } keys && ActiveShapeKey >= 0 && ActiveShapeKey < keys.Length ? keys[ActiveShapeKey] : null;
 
@@ -580,7 +554,7 @@ namespace YMM43D.Project.Shape
         {
             var basis = Basis();
 
-            MeshKeys = MeshKeys.AddRange(Enumerable.Repeat(0.0, basis.Points.Length * 3));
+            MeshKeys = MeshKeys.AddRange(new float[basis.Points.Length * 3]);
             ShapeKeys = ShapeKeys.Add(new ShapeKey { Name = $"キー {ShapeKeys.Count + 1}" });
         }
 
@@ -591,7 +565,7 @@ namespace YMM43D.Project.Shape
 
             var size = Basis().Points.Length * 3;
 
-            if (MeshKeys.Count >= (index + 1) * size)
+            if (MeshKeys.Length >= (index + 1) * size)
                 MeshKeys = MeshKeys.RemoveRange(index * size, size);
 
             ShapeKeys = ShapeKeys.RemoveAt(index);
@@ -605,20 +579,8 @@ namespace YMM43D.Project.Shape
 
             var size = Basis().Points.Length * 3;
 
-            if (MeshKeys.Count == ShapeKeys.Count * size)
-            {
-                var flat = MeshKeys.ToBuilder();
-                var first = MeshKeys.GetRange(from * size, size);
-                var second = MeshKeys.GetRange(to * size, size);
-
-                for (var i = 0; i < size; i++)
-                {
-                    flat[from * size + i] = second[i];
-                    flat[to * size + i] = first[i];
-                }
-
-                MeshKeys = flat.ToImmutable();
-            }
+            if (MeshKeys.Length == ShapeKeys.Count * size)
+                MeshKeys = MeshLists.SwapBlocks(MeshKeys, from, to, size);
 
             ShapeKeys = ShapeKeys.SetItem(from, ShapeKeys[to]).SetItem(to, ShapeKeys[from]);
             ActiveShapeKey = ActiveShapeKey == from ? to : ActiveShapeKey == to ? from : ActiveShapeKey;
@@ -631,11 +593,11 @@ namespace YMM43D.Project.Shape
             return StoredBasis();
         }
 
-        internal SurfaceGeometry EditedGeometry(in FrameContext time) => Evaluate(null, time, true, baked, !OnScreenThread).Geometry;
+        internal SurfaceGeometry EditedGeometry(in FrameContext time) => baked.Evaluate(Request(null, time, true), !OnScreenThread).Geometry;
 
         private static bool OnScreenThread => System.Windows.Application.Current?.Dispatcher.CheckAccess() == true;
 
-        internal MeshTopology BareMesh(in FrameContext time) => Evaluate(null, time, false, bare, true).Mesh;
+        internal MeshTopology BareMesh(in FrameContext time) => bare.Evaluate(Request(null, time, false), true).Mesh;
 
         internal SurfaceGeometry ExportGeometry(in FrameContext time)
         {
@@ -648,7 +610,7 @@ namespace YMM43D.Project.Shape
 
             try
             {
-                return Evaluate(null, time, true, exported, true).Geometry;
+                return exported.Evaluate(Request(null, time, true), true).Geometry;
             }
             finally
             {
@@ -736,90 +698,20 @@ namespace YMM43D.Project.Shape
             return new ModifierContext(time, size > 0f ? 1f / size : 0f, targets ? Targets : null, IsEditing ? null : SkinAt(time));
         }
 
-        private Evaluation Evaluate(IReadOnlySet<int>? hidden, in FrameContext time, bool targets, EvaluationSlot slot, bool waits)
+        private ShapeRequest Request(IReadOnlySet<int>? hidden, in FrameContext time, bool targets)
         {
             var cage = Mixed(time);
-            var angle = SmoothingAngle;
             var context = Context(time, targets);
-            ModifierStep[] steps = IsCustom ? [] : [.. Modifiers.Where(modifier => modifier.IsEnabled).Select(modifier => modifier.Step(context)).OfType<ModifierStep>()];
 
-            if (slot.Done is { } known && known.Matches(cage, hidden, angle, steps))
-                return known;
-
-            if (waits || steps.All(step => step.IsQuick))
-                return slot.Done = Build(cage, hidden, angle, steps);
-
-            Task running;
-
-            lock (slot)
-            {
-                running = slot.Running ??= Task.Run(() =>
-                {
-                    try
-                    {
-                        slot.Done = Build(cage, hidden, angle, steps);
-                    }
-                    finally
-                    {
-                        lock (slot)
-                            slot.Running = null;
-
-                        SceneRevision.Advance();
-                    }
-                });
-            }
-
-            running.Wait(WaitsForModifiersMs);
-
-            if (slot.Done is { } finished && (finished.Matches(cage, hidden, angle, steps) || finished.Steps.Length > 0))
-                return finished;
-
-            if (slot.Plain is { } plain && plain.Matches(cage, hidden, angle, []))
-                return plain;
-
-            return slot.Plain = Build(cage, hidden, angle, []);
+            return new ShapeRequest(cage, hidden, SmoothingAngle, [.. Modifiers.Where(modifier => modifier.IsEnabled).Select(modifier => modifier.Step(context)).OfType<ModifierStep>()]);
         }
 
-        private static Evaluation Build(MeshTopology cage, IReadOnlySet<int>? hidden, float? angle, ModifierStep[] steps)
-        {
-            var mesh = hidden is null ? cage : Trimmed(cage, hidden);
-
-            foreach (var step in steps)
-                mesh = step.Apply(mesh);
-
-            return new Evaluation(cage, hidden, angle, steps, mesh, mesh.ToGeometry(angle));
-        }
-
-        private sealed class EvaluationSlot
-        {
-            public Evaluation? Done { get; set; }
-
-            public Evaluation? Plain { get; set; }
-
-            public Task? Running { get; set; }
-        }
-
-        private static MeshTopology Trimmed(MeshTopology mesh, IReadOnlySet<int> hidden)
-        {
-            var kept = Enumerable.Range(0, mesh.Faces.Length).Where(face => !hidden.Contains(face)).ToArray();
-
-            return mesh.With(mesh.Points, kept.Select(face => mesh.Faces[face]), kept.Select(face => mesh.Groups[face]), kept.Select(face => mesh.Smooth[face]))
-                .WithUvs(mesh.Uvs is { } uvs ? [.. kept.Select(face => uvs[face])] : null)
-                .WithWeights(mesh.Weights);
-        }
-
-        private sealed record Evaluation(MeshTopology Cage, IReadOnlySet<int>? Hidden, float? Angle, ModifierStep[] Steps, MeshTopology Mesh, SurfaceGeometry Geometry)
-        {
-            public bool Matches(MeshTopology cage, IReadOnlySet<int>? hidden, float? angle, ModifierStep[] steps)
-                => ReferenceEquals(Cage, cage) && ReferenceEquals(Hidden, hidden) && Angle == angle && Steps.SequenceEqual(steps);
-        }
-
-        private float? SmoothingAngle => AutoSmooth && !IsCustom ? float.DegreesToRadians((float)SmoothAngle) : null;
+        private float? SmoothingAngle => AutoSmooth ? float.DegreesToRadians((float)SmoothAngle) : null;
 
         internal IReadOnlySet<int>? PreviewHidden { get; set; }
 
         internal SurfaceGeometry? PreviewGeometry(in FrameContext time)
-            => PreviewHidden is { Count: > 0 } hidden ? Evaluate(hidden, time, true, trimmed, !OnScreenThread).Geometry : null;
+            => PreviewHidden is { Count: > 0 } hidden ? trimmed.Evaluate(Request(hidden, time, true), !OnScreenThread).Geometry : null;
 
         internal MeshTopology StoreMesh(MeshTopology built)
         {
@@ -834,27 +726,18 @@ namespace YMM43D.Project.Shape
             if (ActiveKeyOf(built) is { } key)
                 built = built.WithPoints(Shifted(built.Points, key, -1f));
 
-            var corners = new List<int>();
-            var sides = new List<int>();
-
-            foreach (var face in built.Faces)
-            {
-                corners.AddRange(face);
-                sides.Add(face.Length);
-            }
-
             Write(built, display, () =>
             {
-                MeshPoints = Flatten(built.Points);
-                MeshFaces = [.. corners];
-                MeshSides = [.. sides];
+                MeshPoints = MeshLists.FromPoints(built.Points);
+                MeshFaces = [.. built.Faces.SelectMany(face => face)];
+                MeshSides = [.. built.Faces.Select(face => face.Length)];
                 MeshGroups = [.. built.Groups];
                 MeshSmooth = [.. built.Smooth.Select(one => one ? 1 : 0)];
-                MeshLoose = [.. built.LooseEdges.SelectMany(edge => new[] { edge.A, edge.B })];
-                MeshMarks = [.. built.Marks.SelectMany(pair => new double[] { pair.Key.A, pair.Key.B, (pair.Value.Sharp ? SharpBit : 0) | (pair.Value.Seam ? SeamBit : 0), pair.Value.Crease })];
-                MeshUvs = built.Uvs is { } uvs ? [.. uvs.SelectMany(face => face.SelectMany(uv => new double[] { uv.X, uv.Y }))] : [];
-                MeshKeys = built.Keys is { } keys && ShapeKeys.Count == keys.Length ? [.. keys.SelectMany(Flatten)] : [];
-                MeshWeights = built.Weights is { } weights && Bones.Count == weights.Length ? FlattenWeights(weights) : [];
+                MeshLoose = MeshLists.FromEdges(built.LooseEdges);
+                MeshMarks = MeshLists.FromMarks(built.Marks);
+                MeshUvs = built.Uvs is { } uvs ? MeshLists.FromUvs(uvs) : [];
+                MeshKeys = built.Keys is { } keys && ShapeKeys.Count == keys.Length ? MeshLists.FromKeys(keys) : [];
+                MeshWeights = built.Weights is { } weights && Bones.Count == weights.Length ? MeshLists.FromWeights(weights) : [];
             });
 
             return display;
@@ -871,12 +754,12 @@ namespace YMM43D.Project.Shape
                 var stored = basis.WithKeys(changed);
                 var display = stored.WithPoints(built.Points);
 
-                Write(stored, display, () => MeshKeys = [.. changed.SelectMany(Flatten)]);
+                Write(stored, display, () => MeshKeys = MeshLists.FromKeys(changed));
 
                 return display;
             }
 
-            Write(built, built, () => MeshPoints = Flatten(built.Points));
+            Write(built, built, () => MeshPoints = MeshLists.FromPoints(built.Points));
 
             return built;
         }
@@ -904,16 +787,6 @@ namespace YMM43D.Project.Shape
             ActiveShapeKey = -1;
         }
 
-        internal Vector2[] OutlinePoints(in FrameContext time)
-        {
-            var points = new Vector2[Outline.Count];
-
-            for (var i = 0; i < points.Length; i++)
-                points[i] = new Vector2(Outline[i].X.GetFloat(time), Outline[i].Y.GetFloat(time));
-
-            return points;
-        }
-
         private void Forget()
         {
             meshVersion++;
@@ -921,192 +794,23 @@ namespace YMM43D.Project.Shape
             shown = null;
         }
 
-        private static ImmutableList<double> Flatten(Vector3[] points)
-        {
-            var flat = ImmutableList.CreateBuilder<double>();
-
-            foreach (var point in points)
-            {
-                flat.Add(point.X);
-                flat.Add(point.Y);
-                flat.Add(point.Z);
-            }
-
-            return flat.ToImmutable();
-        }
-
         private MeshTopology ReadMesh()
         {
-            var (storedPoints, storedSides, storedFaces, storedGroups, storedSmooth, storedLoose, storedMarks) = (MeshPoints, MeshSides, MeshFaces, MeshGroups, MeshSmooth, MeshLoose, MeshMarks);
-            var points = new Vector3[storedPoints.Count / 3];
+            var (groups, smooth) = (MeshGroups, MeshSmooth);
+            var points = MeshLists.ToPoints(MeshPoints);
+            var faces = MeshLists.ToFaces(MeshSides, MeshFaces, points.Length);
 
-            for (var i = 0; i < points.Length; i++)
-                points[i] = new Vector3((float)storedPoints[i * 3], (float)storedPoints[i * 3 + 1], (float)storedPoints[i * 3 + 2]);
-
-            var faces = new int[storedSides.Count][];
-            var groups = new int[faces.Length];
-            var smooth = new bool[faces.Length];
-            var at = 0;
-
-            for (var f = 0; f < faces.Length; f++)
-            {
-                var sides = Math.Clamp(storedSides[f], 3, 256);
-                var corners = new int[sides];
-
-                for (var i = 0; i < sides; i++)
-                    corners[i] = at + i < storedFaces.Count ? Math.Clamp(storedFaces[at + i], 0, Math.Max(points.Length - 1, 0)) : 0;
-
-                at += sides;
-                faces[f] = corners;
-                groups[f] = f < storedGroups.Count ? storedGroups[f] : 0;
-                smooth[f] = f < storedSmooth.Count && storedSmooth[f] != 0;
-            }
-
-            var loose = new List<MeshEdge>(storedLoose.Count / 2);
-
-            for (var i = 0; i + 1 < storedLoose.Count; i += 2)
-                loose.Add(new MeshEdge(storedLoose[i], storedLoose[i + 1]));
-
-            var marks = new Dictionary<MeshEdge, EdgeMark>();
-
-            for (var i = 0; i + 3 < storedMarks.Count; i += 4)
-            {
-                var flags = (int)storedMarks[i + 2];
-
-                marks[MeshTopology.Key((int)storedMarks[i], (int)storedMarks[i + 1])] = new EdgeMark((flags & SharpBit) != 0, (float)storedMarks[i + 3], (flags & SeamBit) != 0);
-            }
-
-            return new MeshTopology(points, faces, groups, smooth, GroupCount, loose, marks, ReadUvs(faces), ReadKeys(points.Length), ReadWeights(points.Length));
-        }
-
-        private float[][]? ReadWeights(int count)
-        {
-            var (stored, bones) = (MeshWeights, Bones.Count);
-
-            if (bones == 0 || stored.Count != bones * count)
-                return null;
-
-            var weights = new float[bones][];
-
-            for (var b = 0; b < bones; b++)
-            {
-                weights[b] = new float[count];
-
-                for (var i = 0; i < count; i++)
-                    weights[b][i] = (float)stored[b * count + i];
-            }
-
-            return weights;
-        }
-
-        private Vector3[][]? ReadKeys(int count)
-        {
-            var (storedKeys, keyCount) = (MeshKeys, ShapeKeys.Count);
-
-            if (keyCount == 0 || storedKeys.Count != keyCount * count * 3)
-                return null;
-
-            var keys = new Vector3[keyCount][];
-
-            for (var k = 0; k < keys.Length; k++)
-            {
-                keys[k] = new Vector3[count];
-
-                for (var i = 0; i < count; i++)
-                {
-                    var at = (k * count + i) * 3;
-
-                    keys[k][i] = new Vector3((float)storedKeys[at], (float)storedKeys[at + 1], (float)storedKeys[at + 2]);
-                }
-            }
-
-            return keys;
-        }
-
-        private Vector2[][]? ReadUvs(int[][] faces)
-        {
-            var storedUvs = MeshUvs;
-
-            if (storedUvs.Count != faces.Sum(face => face.Length) * 2)
-                return null;
-
-            var uvs = new Vector2[faces.Length][];
-            var at = 0;
-
-            for (var f = 0; f < faces.Length; f++)
-            {
-                uvs[f] = new Vector2[faces[f].Length];
-
-                for (var i = 0; i < uvs[f].Length; i++, at += 2)
-                    uvs[f][i] = new Vector2((float)storedUvs[at], (float)storedUvs[at + 1]);
-            }
-
-            return uvs;
-        }
-
-        private void SyncOutline()
-        {
-            if (!IsCustom)
-                return;
-
-            var wanted = Math.Clamp(PointCount, OutlineSolid.MinPoints, OutlineSolid.MaxPoints);
-
-            if (Outline.Count < OutlineSolid.MinPoints)
-            {
-                Outline = [.. Ring(wanted).Select(point => new OutlinePoint(point.X, point.Y))];
-                return;
-            }
-
-            if (Outline.Count == wanted)
-                return;
-
-            var points = Outline.ToList();
-
-            while (points.Count > wanted)
-                points.RemoveAt(points.Count - 1);
-
-            while (points.Count < wanted)
-            {
-                var edge = LongestEdge(points);
-
-                points.Insert(edge + 1, OutlinePoint.Between(points[edge], points[(edge + 1) % points.Count]));
-            }
-
-            Outline = [.. points];
-        }
-
-        private static int LongestEdge(List<OutlinePoint> points)
-        {
-            var found = 0;
-            var longest = -1d;
-
-            for (var i = 0; i < points.Count; i++)
-            {
-                var span = OutlinePoint.DistanceSquared(points[i], points[(i + 1) % points.Count]);
-
-                if (span <= longest)
-                    continue;
-
-                longest = span;
-                found = i;
-            }
-
-            return found;
-        }
-
-        private static Vector2[] Ring(int count)
-        {
-            var points = new Vector2[Math.Max(count, OutlineSolid.MinPoints)];
-            var start = MathF.PI / 2f + MathF.PI / points.Length;
-
-            for (var i = 0; i < points.Length; i++)
-            {
-                var angle = start + MathF.Tau * i / points.Length;
-
-                points[i] = new Vector2(MathF.Round(DefaultRadius * MathF.Cos(angle), 2), MathF.Round(DefaultRadius * MathF.Sin(angle), 2));
-            }
-
-            return points;
+            return new MeshTopology(
+                points,
+                faces,
+                [.. faces.Select((_, face) => face < groups.Length ? groups[face] : 0)],
+                [.. faces.Select((_, face) => face < smooth.Length && smooth[face] != 0)],
+                GroupCount,
+                MeshLists.ToEdges(MeshLoose),
+                MeshLists.ToMarks(MeshMarks),
+                MeshLists.ToUvs(MeshUvs, faces),
+                MeshLists.ToKeys(MeshKeys, ShapeKeys.Count, points.Length),
+                MeshLists.ToWeights(MeshWeights, Bones.Count, points.Length));
         }
 
         private void SyncMaterials()
@@ -1128,7 +832,7 @@ namespace YMM43D.Project.Shape
             }
 
             var current = FaceColors.Count > 0 ? [.. FaceColors.Select(f => f.Color)] : StoredFaceColors;
-            var wanted = Resize(GroupCount, current);
+            var wanted = FaceColor.Fitted(current, GroupCount);
 
             if (!wanted.SequenceEqual(FaceColors.Select(f => f.Color)))
                 FaceColors = [.. wanted.Select(c => new FaceColor { Color = c })];
@@ -1137,101 +841,66 @@ namespace YMM43D.Project.Shape
                 StoredFaceColors = wanted;
         }
 
-        private static ImmutableList<Color> Resize(int count, ImmutableList<Color> current)
-        {
-            if (current.Count == count)
-                return current;
-
-            if (current.Count > count)
-                return current.GetRange(0, count);
-
-            var grown = current.ToBuilder();
-            for (var i = current.Count; i < count; i++)
-                grown.Add(DefaultColorAt(i, count));
-
-            return grown.ToImmutable();
-        }
-
-        private static Color DefaultColorAt(int face, int count)
-        {
-            var level = (byte)(0x60 + 0x9F * face / Math.Max(1, count - 1));
-
-            return Color.FromRgb(level, level, level);
-        }
-
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new Shape3DSource(devices, this);
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Size, RotationX, RotationY, RotationZ, Gloss, GlossSharpness, CameraSyncAnimation, .. PivotAnimatables, .. Outline, .. Modifiers, .. Materials, .. ShapeKeys, .. Bones, .. BonePoses];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Size, RotationX, RotationY, RotationZ, Gloss, GlossSharpness, .. Modifiers, .. Materials, .. ShapeKeys, .. Bones, .. BonePoses];
 
-        public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
+        public IEnumerable<string> GetFiles() => FileItems.Listed(Materials.SelectMany(material => new[] { material.Image, material.NormalImage }));
 
-        public override IEnumerable<string> CreateShapeItemExoFilter(int keyFrameIndex, ExoOutputDescription desc) => [];
-
-        protected override void LoadSharedData(SharedDataStore store) => store.Load<SharedData>()?.CopyTo(this);
-
-        protected override void SaveSharedData(SharedDataStore store) => store.Save(new SharedData(this));
-
-        private sealed class SharedData
+        public void ReplaceFile(string from, string to)
         {
-            public Animation Size { get; } = new(100, 0, 100000);
-            public Animation RotationX { get; } = new(0, -100000, 100000);
-            public Animation RotationY { get; } = new(0, -100000, 100000);
-            public Animation RotationZ { get; } = new(0, -100000, 100000);
-            public Animation Gloss { get; } = new(0, 0, 1000);
-            public Animation GlossSharpness { get; } = new(50, 0, 100);
-            public SolidKind Solid { get; set; }
-            public int Segments { get; set; }
-            public int Thickness { get; set; }
-            public CubeFill Fill { get; set; }
-            public OutlineForm Form { get; set; }
-            public int Depth { get; set; } = 50;
-            public int PointCount { get; set; } = 4;
-            public bool IsUnlit { get; set; }
-            public Color Color { get; set; }
-            public ImmutableList<Color> FaceColors { get; set; } = [];
-            public ImmutableList<Color> StoredFaceColors { get; set; } = [];
-
-            public SharedData(Shape3DParameter parameter)
+            foreach (var material in Materials)
             {
-                Size.CopyFrom(parameter.Size);
-                RotationX.CopyFrom(parameter.RotationX);
-                RotationY.CopyFrom(parameter.RotationY);
-                RotationZ.CopyFrom(parameter.RotationZ);
-                Gloss.CopyFrom(parameter.Gloss);
-                GlossSharpness.CopyFrom(parameter.GlossSharpness);
-                Solid = parameter.Solid;
-                Segments = parameter.Segments;
-                Thickness = parameter.Thickness;
-                Form = parameter.Form;
-                Depth = parameter.Depth;
-                PointCount = parameter.PointCount;
-                Fill = parameter.Fill;
-                IsUnlit = parameter.IsUnlit;
-                Color = parameter.Color;
-                FaceColors = [.. parameter.FaceColors.Select(f => f.Color)];
-                StoredFaceColors = parameter.StoredFaceColors;
+                material.Image = FileItems.Moved(material.Image, from, to);
+                material.NormalImage = FileItems.Moved(material.NormalImage, from, to);
             }
+        }
 
-            public void CopyTo(Shape3DParameter parameter)
-            {
-                parameter.Size.CopyFrom(Size);
-                parameter.RotationX.CopyFrom(RotationX);
-                parameter.RotationY.CopyFrom(RotationY);
-                parameter.RotationZ.CopyFrom(RotationZ);
-                parameter.Gloss.CopyFrom(Gloss);
-                parameter.GlossSharpness.CopyFrom(GlossSharpness);
-                parameter.Solid = Solid;
-                parameter.Segments = Segments;
-                parameter.Thickness = Thickness;
-                parameter.Form = Form;
-                parameter.Depth = Depth;
-                parameter.PointCount = PointCount;
-                parameter.Fill = Fill;
-                parameter.IsUnlit = IsUnlit;
-                parameter.Color = Color;
-                parameter.FaceColors = [.. FaceColors.Select(c => new FaceColor { Color = c })];
-                parameter.StoredFaceColors = StoredFaceColors;
-            }
+        public IEnumerable<TimelineResource> GetResources() => GetFiles().ToResources(TimelineResourceType.Image);
+
+        protected override void SaveSharedData(SharedDataStore store)
+        {
+            base.SaveSharedData(store);
+            store.Save(Json.GetClone(this)!);
+        }
+
+        protected override void LoadSharedData(SharedDataStore store)
+        {
+            if (store.Load<Shape3DParameter>() is { } saved)
+                CopyFrom(saved);
+
+            base.LoadSharedData(store);
+        }
+
+        private void CopyFrom(Shape3DParameter saved)
+        {
+            CopyAnimationsFrom(saved);
+
+            Solid = saved.Solid;
+            Segments = saved.Segments;
+            Thickness = saved.Thickness;
+            Fill = saved.Fill;
+            IsUnlit = saved.IsUnlit;
+            AutoSmooth = saved.AutoSmooth;
+            SmoothAngle = saved.SmoothAngle;
+            Color = saved.Color;
+            FaceColors = saved.FaceColors;
+            StoredFaceColors = saved.StoredFaceColors;
+            Materials = saved.Materials;
+            ShapeKeys = saved.ShapeKeys;
+            Bones = saved.Bones;
+            BonePoses = saved.BonePoses;
+            MeshPoints = saved.MeshPoints;
+            MeshFaces = saved.MeshFaces;
+            MeshSides = saved.MeshSides;
+            MeshGroups = saved.MeshGroups;
+            MeshSmooth = saved.MeshSmooth;
+            MeshLoose = saved.MeshLoose;
+            MeshMarks = saved.MeshMarks;
+            MeshUvs = saved.MeshUvs;
+            MeshKeys = saved.MeshKeys;
+            MeshWeights = saved.MeshWeights;
+            Modifiers = saved.Modifiers;
         }
     }
 }

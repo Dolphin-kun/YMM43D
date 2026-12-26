@@ -9,7 +9,6 @@ namespace YMM43D.Graphics
 {
     public sealed class ToneMapper : IDisposable
     {
-        private const string Shader = "Tone.hlsl";
         private const int MaxLevels = 8;
         private const int LeastMip = 2;
 
@@ -170,11 +169,11 @@ namespace YMM43D.Graphics
             {
                 var assembly = typeof(ToneMapper).Assembly;
 
-                Vertex = device.CreateVertexShader(ShaderLibrary.Compile(assembly, Shader, "VSMain", "vs_5_0"));
-                Pick = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSPick", "ps_5_0"));
-                Shrink = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSShrink", "ps_5_0"));
-                Spread = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSSpread", "ps_5_0"));
-                Finish = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSFinish", "ps_5_0"));
+                Vertex = device.CreateVertexShader(ShaderLibrary.Load(assembly, "ScreenVertex"));
+                Pick = device.CreatePixelShader(ShaderLibrary.Load(assembly, "TonePick"));
+                Shrink = device.CreatePixelShader(ShaderLibrary.Load(assembly, "ToneShrink"));
+                Spread = device.CreatePixelShader(ShaderLibrary.Load(assembly, "ToneSpread"));
+                Finish = device.CreatePixelShader(ShaderLibrary.Load(assembly, "ToneFinish"));
                 Constants = D3D11Buffers.CreateConstantBuffer<ToneConstants>(device);
 
                 var blend = new BlendDescription();

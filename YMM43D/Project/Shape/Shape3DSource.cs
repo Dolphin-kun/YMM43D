@@ -6,7 +6,6 @@ using YMM43D.Graphics.Materials;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Plugin;
 using YMM43D.Commons;
-using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Commons;
 
 namespace YMM43D.Project.Shape
@@ -64,35 +63,24 @@ namespace YMM43D.Project.Shape
         }
 
         private SolidShape Shape()
-            => new(parameter.Solid, parameter.Segments, parameter.Thickness, parameter.Form, parameter.Depth);
+            => new(parameter.Solid, parameter.Segments, parameter.Thickness);
 
         private SurfaceGeometry Geometry(in FrameContext itemTime)
         {
             var shape = Shape();
-            var outline = parameter.IsCustom ? parameter.OutlinePoints(itemTime) : [];
-
             var mesh = parameter.UsesEditedGeometry ? parameter.EditedGeometry(itemTime) : null;
 
-            if (built is { } found
-                && found.Shape == shape
-                && ReferenceEquals(found.Mesh, mesh)
-                && found.Outline.SequenceEqual(outline))
-            {
+            if (built is { } found && found.Shape == shape && ReferenceEquals(found.Mesh, mesh))
                 return found.Geometry;
-            }
 
-            var made = mesh ?? (shape.Kind == SolidKind.Custom
-                ? OutlineSolid.Build(outline, shape.Form, shape.Depth / 100f, shape.Segments)
-                : Solids.Get(shape.Kind, shape.Segments, shape.Thickness));
+            var made = mesh ?? Solids.Get(shape.Kind, shape.Segments, shape.Thickness);
 
-            built = new Built(shape, mesh, [.. outline], made);
+            built = new Built(shape, mesh, made);
 
             return made;
         }
 
-        protected override void Prepare(TimelineItemSourceDescription description) => parameter.AimTargets(description);
-
-        private sealed record Built(SolidShape Shape, SurfaceGeometry? Mesh, Vector2[] Outline, SurfaceGeometry Geometry);
+        private sealed record Built(SolidShape Shape, SurfaceGeometry? Mesh, SurfaceGeometry Geometry);
 
         private sealed class Frozen(Shape3DSource owner, SurfaceGeometry geometry, Matrix4x4 local) : I3DProvider, I3DBounds
         {
@@ -115,8 +103,7 @@ namespace YMM43D.Project.Shape
             base.Dispose();
         }
 
-        private readonly record struct SolidShape(
-            SolidKind Kind, int Segments, int Thickness, OutlineForm Form, int Depth);
+        private readonly record struct SolidShape(SolidKind Kind, int Segments, int Thickness);
 
         private sealed class SolidResources(ID3D11Device device) : IDisposable
         {

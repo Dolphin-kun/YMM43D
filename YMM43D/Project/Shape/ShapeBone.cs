@@ -16,7 +16,7 @@ namespace YMM43D.Project.Shape
                 if (Set(ref field, value ?? string.Empty))
                     Renamed?.Invoke(this, before);
             }
-        } = "骨";
+        } = "ボーン";
 
         internal event Action<ShapeBone, string>? Renamed;
 

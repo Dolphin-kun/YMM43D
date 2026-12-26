@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{cbf0ad7b-7a0b-4a4e-9a55-5f3b8a1e6d43}</ProjectGuid>
+    <RootNamespace>YMM43DShader</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)bin\</OutDir>
+    <IntDir>$(ProjectDir)obj\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <FxCompile>
+      <ShaderModel>5.0</ShaderModel>
+    </FxCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <FxCompile Include="..\YMM43D\Shaders\DeformDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\DeformPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\DeformSolidDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\DeformSolidPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\DotPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\DotVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\FocusCombine.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\FocusDilate.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\FocusGather.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\FocusPrepare.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\FocusTiles.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\GridPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\GridVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\MeshDistanceFieldAccumulate.hlsl">
+      <ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\MeshDistanceFieldBound.hlsl">
+      <ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\MeshDistanceFieldResolve.hlsl">
+      <ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ModelMaterialDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ModelMaterialPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ModelMaterialVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\OcclusionGather.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\OcclusionSmooth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\OcclusionVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ScreenVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\SkinnedModelMaterialVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\SkyPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\SkyVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\StandardVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\TextureMaterialDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\TextureMaterialPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ToneFinish.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\TonePick.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ToneShrink.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\ToneSpread.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\VertexColorMaterialDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\YMM43D\Shaders\VertexColorMaterialPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Backlight3D\Shaders\BacklightPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Backlight3D\Shaders\BacklightSpread.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Backlight3D\Shaders\BacklightVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\BeamLight3D\Shaders\BeamPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\BeamLight3D\Shaders\BeamVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Curve3D\Shaders\CurveSolidVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Curve3D\Shaders\CurveVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Extrusion3D\Shaders\ExtrusionDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Extrusion3D\Shaders\ExtrusionPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Extrusion3D\Shaders\ExtrusionVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Fold3D\Shaders\FoldSolidVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Fold3D\Shaders\FoldVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactFlashPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactFlashVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactFramePixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactFrameVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactLinesPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactLinesVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactRingPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactRingVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactSparksPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\FrameImpact3D\Shaders\ImpactSparksVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\LiquidGlass3D\Shaders\LiquidGlass3DFieldPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\LiquidGlass3D\Shaders\LiquidGlass3DPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\LiquidGlass3D\Shaders\LiquidGlass3DVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Noise3D\Shaders\Noise3DPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Noise3D\Shaders\Noise3DVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Outline3D\Shaders\OutlineComposite.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Outline3D\Shaders\OutlineJump.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Outline3D\Shaders\OutlineSeed.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Outline3D\Shaders\OutlineVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\PixelPoints3D\Shaders\PointCloudDepth.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\PixelPoints3D\Shaders\PointCloudPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\PixelPoints3D\Shaders\PointCloudVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Reflection3D\Shaders\Reflection3DPixel.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Reflection3D\Shaders\Reflection3DVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Shatter3D\Shaders\ShatterSolidVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Shatter3D\Shaders\ShatterVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Wave3D\Shaders\WaveSolidVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="..\Wave3D\Shaders\WaveVertex.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\YMM43D\Shaders\Deform.hlsli" />
+    <None Include="..\YMM43D\Shaders\DeformVertex.hlsli" />
+    <None Include="..\YMM43D\Shaders\Focus.hlsli" />
+    <None Include="..\YMM43D\Shaders\Grid.hlsli" />
+    <None Include="..\YMM43D\Shaders\Instance.hlsli" />
+    <None Include="..\YMM43D\Shaders\Light.hlsli" />
+    <None Include="..\YMM43D\Shaders\Lighting.hlsli" />
+    <None Include="..\YMM43D\Shaders\MeshDistanceField.hlsli" />
+    <None Include="..\YMM43D\Shaders\Model.hlsli" />
+    <None Include="..\YMM43D\Shaders\Occlusion.hlsli" />
+    <None Include="..\YMM43D\Shaders\Scene.hlsli" />
+    <None Include="..\YMM43D\Shaders\Screen.hlsli" />
+    <None Include="..\YMM43D\Shaders\Sky.hlsli" />
+    <None Include="..\YMM43D\Shaders\Standard.hlsli" />
+    <None Include="..\YMM43D\Shaders\Texture.hlsli" />
+    <None Include="..\YMM43D\Shaders\Tone.hlsli" />
+    <None Include="..\Backlight3D\Shaders\Backlight.hlsli" />
+    <None Include="..\BeamLight3D\Shaders\Beam.hlsli" />
+    <None Include="..\Extrusion3D\Shaders\Extrusion.hlsli" />
+    <None Include="..\FrameImpact3D\Shaders\Impact.hlsli" />
+    <None Include="..\LiquidGlass3D\Shaders\LiquidGlass3D.hlsli" />
+    <None Include="..\Noise3D\Shaders\Noise3D.hlsli" />
+    <None Include="..\Outline3D\Shaders\Outline.hlsli" />
+    <None Include="..\PixelPoints3D\Shaders\PointCloud.hlsli" />
+    <None Include="..\Reflection3D\Shaders\Reflection3D.hlsli" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -32,6 +32,7 @@ namespace YMM43D.PreviewTool.Rendering
         private readonly ID2D1SolidColorBrush inkBrush;
         private readonly UvSheetPainter sheetPainter;
         private readonly ModeBarPainter barPainter;
+        private readonly SidebarTabsPainter tabsPainter;
         private readonly float width;
         private readonly float height;
         private readonly float dpi;
@@ -56,10 +57,14 @@ namespace YMM43D.PreviewTool.Rendering
             backBrush = disposer.CollectEx(context.CreateSolidColorBrush(Back));
             inkBrush = disposer.CollectEx(context.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f)));
             sheetPainter = disposer.CollectEx(new UvSheetPainter(context));
-            barPainter = disposer.CollectEx(new ModeBarPainter(context, factory, writer));
+
+            var ink = disposer.CollectEx(new OverlayInk(context, factory, writer));
+
+            barPainter = new ModeBarPainter(context, ink);
+            tabsPainter = new SidebarTabsPainter(context, ink);
         }
 
-        public void Draw(UvSheet? sheet, IReadOnlyList<PreviewLabel> labels, bool sidebarOpen, Color4 tab, Color4 arrow, in ModeBarState bar)
+        public void Draw(UvSheet? sheet, IReadOnlyList<PreviewLabel> labels, in SidebarTabsState tabs, Color4 back, Color4 fore, in ModeBarState bar)
         {
             context.Target = target;
             context.SetDpi(dpi, dpi);
@@ -67,9 +72,6 @@ namespace YMM43D.PreviewTool.Rendering
 
             if (sheet is not null)
                 sheetPainter.Draw(sheet, factory);
-
-            Fill(SidebarTab.Outline(width), tab);
-            Fill(SidebarTab.Arrow(width, sidebarOpen), arrow);
 
             var bottom = height - Margin;
             var down = Margin;
@@ -99,6 +101,7 @@ namespace YMM43D.PreviewTool.Rendering
                 down += layout.Metrics.Height + PadY * 2f + Gap;
             }
 
+            tabsPainter.Draw(tabs, width, height, back, fore);
             barPainter.Draw(bar, height);
 
             context.EndDraw();
@@ -115,21 +118,6 @@ namespace YMM43D.PreviewTool.Rendering
             context.FillRoundedRectangle(new RoundedRectangle(new Rect(Left, top, metrics.Width + PadX * 2f, metrics.Height + PadY * 2f), Corner, Corner), backBrush);
             inkBrush.Color = label.Color;
             context.DrawTextLayout(new Vector2(Left + PadX, top + PadY), layout, inkBrush);
-        }
-
-        private void Fill(Vector2[] corners, Color4 color)
-        {
-            using var shape = factory.CreatePathGeometry();
-            using (var sink = shape.Open())
-            {
-                sink.BeginFigure(corners[0], FigureBegin.Filled);
-                sink.AddLines(corners[1..]);
-                sink.EndFigure(FigureEnd.Closed);
-                sink.Close();
-            }
-
-            inkBrush.Color = color;
-            context.FillGeometry(shape, inkBrush);
         }
     }
 }

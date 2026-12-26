@@ -23,7 +23,9 @@ namespace YMM43D.Player
             var rotation = Rotation3D.ForObject(-draw.Rotation.X, -draw.Rotation.Y, -draw.Rotation.Z);
             var translation = Matrix4x4.CreateTranslation(WorldScale.ToWorldPosition(draw.Draw.X, draw.Draw.Y, draw.Draw.Z));
 
-            return GetCenterMatrix(draw) * Matrix4x4.CreateScale(scale) * rotation * translation;
+            var turned = GetCenterMatrix(draw) * Matrix4x4.CreateScale(scale) * rotation * translation;
+
+            return draw.Invert ? Matrix4x4.CreateScale(-1f, 1f, 1f) * turned : turned;
         }
 
         public static DrawDescription ToDrawDescription(IVideoItem item, in FrameContext time)

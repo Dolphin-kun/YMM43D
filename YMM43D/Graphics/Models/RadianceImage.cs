@@ -1,4 +1,5 @@
 using System.IO;
+using System.Numerics;
 using System.Text;
 
 namespace YMM43D.Graphics.Models
@@ -39,46 +40,53 @@ namespace YMM43D.Graphics.Models
             var step = (width + MaxWidth - 1) / MaxWidth;
             var wide = Math.Max(1, width / step);
             var tall = Math.Max(1, height / step);
-            var rgbe = new byte[width * 4];
-            var sums = new float[wide * tall * 3];
+            var share = 1f / (step * step);
+            var scratch = new byte[width * 4];
+            var starts = new int[height];
+            var pixels = new Half[wide * tall * 4];
 
             for (var row = 0; row < height; row++)
             {
-                ReadRow(data, ref at, rgbe, width);
-
-                var y = (flipped ? height - 1 - row : row) / step;
-
-                if (y >= tall)
-                    continue;
-
-                for (var x = 0; x < wide * step; x++)
-                {
-                    var exponent = rgbe[x * 4 + 3];
-
-                    if (exponent == 0)
-                        continue;
-
-                    var scale = MathF.ScaleB(1f, exponent - 136);
-                    var target = (y * wide + x / step) * 3;
-
-                    sums[target] += rgbe[x * 4] * scale;
-                    sums[target + 1] += rgbe[x * 4 + 1] * scale;
-                    sums[target + 2] += rgbe[x * 4 + 2] * scale;
-                }
+                starts[flipped ? height - 1 - row : row] = at;
+                ReadRow(data, ref at, scratch, width);
             }
 
-            var share = 1f / (step * step);
-            var pixels = new Half[wide * tall * 4];
-
-            for (var i = 0; i < wide * tall; i++)
-            {
-                pixels[i * 4] = (Half)MathF.Min(sums[i * 3] * share, MaxLevel);
-                pixels[i * 4 + 1] = (Half)MathF.Min(sums[i * 3 + 1] * share, MaxLevel);
-                pixels[i * 4 + 2] = (Half)MathF.Min(sums[i * 3 + 2] * share, MaxLevel);
-                pixels[i * 4 + 3] = (Half)1f;
-            }
+            Parallel.For(0, tall, () => (Row: new byte[width * 4], Sums: new Vector3[wide]), Fill, _ => { });
 
             return new RadianceImage(wide, tall, pixels);
+
+            (byte[] Row, Vector3[] Sums) Fill(int y, ParallelLoopState state, (byte[] Row, Vector3[] Sums) work)
+            {
+                var (rgbe, sums) = work;
+
+                Array.Clear(sums);
+
+                for (var row = y * step; row < (y + 1) * step; row++)
+                {
+                    var start = starts[row];
+
+                    ReadRow(data, ref start, rgbe, width);
+
+                    for (var x = 0; x < wide * step; x++)
+                    {
+                        if (rgbe[x * 4 + 3] is not 0 and var exponent)
+                            sums[x / step] += new Vector3(rgbe[x * 4], rgbe[x * 4 + 1], rgbe[x * 4 + 2]) * MathF.ScaleB(1f, exponent - 136);
+                    }
+                }
+
+                for (var x = 0; x < wide; x++)
+                {
+                    var color = Vector3.Min(sums[x] * share, new Vector3(MaxLevel));
+                    var target = (y * wide + x) * 4;
+
+                    pixels[target] = (Half)color.X;
+                    pixels[target + 1] = (Half)color.Y;
+                    pixels[target + 2] = (Half)color.Z;
+                    pixels[target + 3] = Half.One;
+                }
+
+                return work;
+            }
         }
 
         private static void ReadRow(byte[] data, ref int at, byte[] rgbe, int width)
@@ -124,7 +132,7 @@ namespace YMM43D.Graphics.Models
                         var value = data[at++];
 
                         for (var i = 0; i < count; i++)
-                            rgbe[(x++) * 4 + channel] = value;
+                            rgbe[x++ * 4 + channel] = value;
                     }
                     else
                     {
@@ -132,7 +140,7 @@ namespace YMM43D.Graphics.Models
                             throw new InvalidDataException("HDR の画像が壊れています。");
 
                         for (var i = 0; i < count; i++)
-                            rgbe[(x++) * 4 + channel] = data[at++];
+                            rgbe[x++ * 4 + channel] = data[at++];
                     }
                 }
             }

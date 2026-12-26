@@ -4,7 +4,6 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -23,9 +22,10 @@ namespace RandomScatter3D
         public override string Label => "ランダム配置3D";
 
         [Display(GroupName = Placement, Name = "配置数", Description = "配置する数")]
-        [TextBoxSlider("F0", "個", 1, 200)]
-        [Range(1, MaxCount)]
-        public int Count { get; set => Set(ref field, Math.Clamp(value, 1, MaxCount)); } = 30;
+        [AnimationSlider("F0", "個", 0, 200)]
+        public Animation Amount { get; } = new(30, 0, MaxCount);
+
+        public int Count { set => Amount.Values[0].Value = Math.Clamp(value, 1, MaxCount); }
 
         [Display(GroupName = Placement, Name = "範囲X", Description = "アイテムを配置する範囲の幅")]
         [AnimationSlider("F0", "px", 0, 2000)]
@@ -51,7 +51,7 @@ namespace RandomScatter3D
         [ToggleSlider]
         public bool FacesCamera { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Placement, Name = "シード値", Description = "配置を決める乱数の種")]
+        [Display(GroupName = Placement, Name = "シード", Description = "配置のされ方を変える番号")]
         [TextBoxSlider("F0", "", 0, 1000)]
         [Range(0, int.MaxValue)]
         public int Seed { get; set => Set(ref field, Math.Max(0, value)); }
@@ -64,7 +64,7 @@ namespace RandomScatter3D
         [AnimationSlider("F1", "°/f", 0, 20)]
         public Animation MaxSpin { get; } = new(0, 0, 10000);
 
-        [Display(GroupName = Movement, Name = "端で薄く", Description = "範囲の端に近づいたものを薄くして、急に現れないようにします")]
+        [Display(GroupName = Movement, Name = "端のフェード", Description = "範囲の端に近づいたものを薄くして、急に現れないようにします")]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation EdgeFade { get; } = new(20, 0, 100);
 
@@ -86,12 +86,12 @@ namespace RandomScatter3D
 
         internal SurfaceGloss GetGloss(in FrameContext time) => IsUnlit ? SurfaceGloss.None : SurfaceGloss.FromPercent(Gloss.GetFloat(time), GlossSharpness.GetFloat(time));
 
+        internal int GetCount(in FrameContext time) => Math.Clamp((int)MathF.Round(Amount.GetFloat(time)), 0, MaxCount);
+
         internal Vector3 GetRange(in FrameContext time) => Vector3.Max(new Vector3(RangeX.GetFloat(time), RangeY.GetFloat(time), RangeZ.GetFloat(time)), Vector3.Zero);
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new RandomScatter3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [RangeX, RangeY, RangeZ, MaxAngle, SizeVariation, MaxSpeed, MaxSpin, EdgeFade, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Amount, RangeX, RangeY, RangeZ, MaxAngle, SizeVariation, MaxSpeed, MaxSpin, EdgeFade, Gloss, GlossSharpness];
     }
 }

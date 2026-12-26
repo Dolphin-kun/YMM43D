@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using YMM43D.Graphics;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Graphics.Models;
 
@@ -181,9 +182,12 @@ namespace YMM43D.Project.Shape
 
             foreach (var slot in slots)
             {
+                var tint = SrgbColor.ToLinear(new Vector3(slot.Color.X, slot.Color.Y, slot.Color.Z));
+                var glow = SrgbColor.ToLinear(Vector3.Min(slot.Glow, Vector3.One));
+
                 var pbr = new JsonObject
                 {
-                    ["baseColorFactor"] = new JsonArray(slot.Color.X, slot.Color.Y, slot.Color.Z, slot.Color.W),
+                    ["baseColorFactor"] = new JsonArray(tint.X, tint.Y, tint.Z, slot.Color.W),
                     ["metallicFactor"] = slot.Metallic,
                     ["roughnessFactor"] = slot.Roughness,
                 };
@@ -199,7 +203,7 @@ namespace YMM43D.Project.Shape
                 };
 
                 if (slot.Glow != Vector3.Zero)
-                    material["emissiveFactor"] = new JsonArray(Math.Min(slot.Glow.X, 1f), Math.Min(slot.Glow.Y, 1f), Math.Min(slot.Glow.Z, 1f));
+                    material["emissiveFactor"] = new JsonArray(glow.X, glow.Y, glow.Z);
 
                 if (Texture(slot.NormalImage) is { } normal)
                 {

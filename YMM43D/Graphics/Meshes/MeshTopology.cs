@@ -4,9 +4,7 @@ namespace YMM43D.Graphics.Meshes
 {
     public sealed class MeshTopology
     {
-        private const float Weld = 1e-4f;
-
-        public Vector3[] Points { get; }
+        public Vector3[] Points { get; private init; }
 
         public int[][] Faces { get; }
 
@@ -26,13 +24,13 @@ namespace YMM43D.Graphics.Meshes
 
         public MeshEdge[] LooseEdges { get; }
 
-        public IReadOnlyDictionary<MeshEdge, EdgeMark> Marks { get; }
+        public IReadOnlyDictionary<MeshEdge, EdgeMark> Marks { get; private init; }
 
-        public Vector2[][]? Uvs { get; }
+        public Vector2[][]? Uvs { get; private init; }
 
-        public Vector3[][]? Keys { get; }
+        public Vector3[][]? Keys { get; private init; }
 
-        public float[][]? Weights { get; }
+        public float[][]? Weights { get; private init; }
 
         public MeshTopology(Vector3[] points, int[][] faces, int[] groups, bool[] smooth, int groupCount, IEnumerable<MeshEdge>? looseEdges = null, IReadOnlyDictionary<MeshEdge, EdgeMark>? marks = null, Vector2[][]? uvs = null, Vector3[][]? keys = null, float[][]? weights = null)
         {
@@ -104,33 +102,45 @@ namespace YMM43D.Graphics.Meshes
 
             LooseEdges = [.. loose];
             Edges = [.. edges];
-            Marks = (marks ?? new Dictionary<MeshEdge, EdgeMark>())
-                .Select(pair => (Key: Key(pair.Key.A, pair.Key.B), pair.Value))
-                .Where(pair => !pair.Value.IsEmpty && numbers.ContainsKey((pair.Key.A, pair.Key.B)))
-                .GroupBy(pair => pair.Key)
-                .ToDictionary(group => group.Key, group => group.Last().Value);
-            Uvs = uvs is not null && uvs.Length == faces.Length && uvs.Select((one, face) => one.Length == faces[face].Length).All(fits => fits) ? uvs : null;
-            Keys = keys is { Length: > 0 } && keys.All(key => key.Length == points.Length) ? keys : null;
-            Weights = weights is { Length: > 0 } && weights.All(weight => weight.Length == points.Length) ? weights : null;
             FaceEdges = faceEdges;
             EdgeFaces = [.. edgeFaces.Select(one => one.ToArray())];
             VertexEdges = [.. vertexEdges.Select(one => one.ToArray())];
+            Marks = Fitting(marks ?? new Dictionary<MeshEdge, EdgeMark>());
+            Uvs = Fitting(uvs);
+            Keys = Fitting(keys);
+            Weights = Fitting(weights);
         }
 
         public MeshTopology With(Vector3[] points, IEnumerable<int[]> faces, IEnumerable<int> groups, IEnumerable<bool> smooth)
             => new(points, [.. faces], [.. groups], [.. smooth], GroupCount, LooseEdges, Marks);
 
-        public MeshTopology WithMarks(IReadOnlyDictionary<MeshEdge, EdgeMark> marks)
-            => new(Points, Faces, Groups, Smooth, GroupCount, LooseEdges, marks, Uvs, Keys, Weights);
+        public MeshTopology WithPoints(Vector3[] points) => points.Length != Points.Length ? this : new MeshTopology(this) { Points = points };
 
-        public MeshTopology WithUvs(Vector2[][]? uvs)
-            => new(Points, Faces, Groups, Smooth, GroupCount, LooseEdges, Marks, uvs, Keys, Weights);
+        public MeshTopology WithMarks(IReadOnlyDictionary<MeshEdge, EdgeMark> marks) => new(this) { Marks = Fitting(marks) };
 
-        public MeshTopology WithKeys(Vector3[][]? keys)
-            => new(Points, Faces, Groups, Smooth, GroupCount, LooseEdges, Marks, Uvs, keys, Weights);
+        public MeshTopology WithUvs(Vector2[][]? uvs) => new(this) { Uvs = Fitting(uvs) };
 
-        public MeshTopology WithWeights(float[][]? weights)
-            => new(Points, Faces, Groups, Smooth, GroupCount, LooseEdges, Marks, Uvs, Keys, weights);
+        public MeshTopology WithKeys(Vector3[][]? keys) => new(this) { Keys = Fitting(keys) };
+
+        public MeshTopology WithWeights(float[][]? weights) => new(this) { Weights = Fitting(weights) };
+
+        private Dictionary<MeshEdge, EdgeMark> Fitting(IReadOnlyDictionary<MeshEdge, EdgeMark> marks)
+        {
+            var fitting = new Dictionary<MeshEdge, EdgeMark>();
+
+            foreach (var (edge, mark) in marks)
+            {
+                if (!mark.IsEmpty && edge.A >= 0 && edge.A < Points.Length && FindEdge(edge.A, edge.B) >= 0)
+                    fitting[Key(edge.A, edge.B)] = mark;
+            }
+
+            return fitting;
+        }
+
+        private Vector2[][]? Fitting(Vector2[][]? uvs)
+            => uvs is not null && uvs.Length == Faces.Length && uvs.Zip(Faces).All(pair => pair.First.Length == pair.Second.Length) ? uvs : null;
+
+        private T[][]? Fitting<T>(T[][]? layers) => layers is { Length: > 0 } && layers.All(layer => layer.Length == Points.Length) ? layers : null;
 
         public static MeshEdge Key(int a, int b) => a < b ? new MeshEdge(a, b) : new MeshEdge(b, a);
 
@@ -143,13 +153,13 @@ namespace YMM43D.Graphics.Meshes
         public static MeshTopology FromGeometry(SurfaceGeometry geometry)
         {
             var points = new List<Vector3>();
-            var numbers = new Dictionary<(long, long, long), int>();
+            var numbers = new Dictionary<PointKey, int>();
             var moved = new int[geometry.Vertices.Length];
 
             for (var i = 0; i < geometry.Vertices.Length; i++)
             {
                 var point = geometry.Vertices[i];
-                var key = (Quantize(point.X), Quantize(point.Y), Quantize(point.Z));
+                var key = PointKey.Of(point);
 
                 if (!numbers.TryGetValue(key, out var index))
                 {
@@ -191,8 +201,6 @@ namespace YMM43D.Graphics.Meshes
             return new MeshTopology(
                 [.. points], [.. faces], [.. groups], [.. smooth], geometry.GroupCount);
         }
-
-        private static long Quantize(float value) => (long)MathF.Round(value / Weld);
 
         public Vector3 NormalOf(int face)
         {
@@ -515,9 +523,9 @@ namespace YMM43D.Graphics.Meshes
             return [.. lines];
         }
 
-        private MeshTopology(MeshTopology from, Vector3[] points)
+        private MeshTopology(MeshTopology from)
         {
-            Points = points;
+            Points = from.Points;
             Faces = from.Faces;
             Groups = from.Groups;
             Smooth = from.Smooth;
@@ -532,8 +540,6 @@ namespace YMM43D.Graphics.Meshes
             Keys = from.Keys;
             Weights = from.Weights;
         }
-
-        public MeshTopology WithPoints(Vector3[] points) => points.Length != Points.Length ? this : new MeshTopology(this, points);
 
         public Vector3 Middle(IReadOnlyCollection<int> vertices)
         {

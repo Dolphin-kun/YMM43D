@@ -127,7 +127,7 @@ namespace Reflection3D
             var previousTargets = new ID3D11RenderTargetView[1];
             context.OMGetRenderTargets(1, previousTargets, out var previousDepth);
 
-            var capturing = render with { View = view, Projection = projection, IsCapturingScene = true };
+            var capturing = render with { View = view, Projection = projection, IsCapturingScene = true, Occlusion = 0f };
             var wasMirrored = RenderStates.IsMirrored;
 
             try
@@ -147,13 +147,7 @@ namespace Reflection3D
                     if (occluder.Provider is I3DBounds bounded && capturing.IsOutside(bounded.GetLocalBounds(occluder.Time), occluder.World))
                         continue;
 
-                    try
-                    {
-                        occluder.Provider.Draw(capturing, new DrawContext3D { World = occluder.World, Opacity = 1f, Time = occluder.Time });
-                    }
-                    catch
-                    {
-                    }
+                    occluder.Draw(capturing);
                 }
             }
             finally

@@ -13,13 +13,13 @@ namespace Bezier3D
         [Display(Name = "点線", Description = "点と空白をくり返します")]
         Dot,
 
-        [Display(Name = "一点鎖線", Description = "線・点の順にくり返します")]
+        [Display(Name = "破線・点線", Description = "線・点の順にくり返します")]
         DashDot,
 
-        [Display(Name = "二点鎖線", Description = "線・点・点の順にくり返します")]
+        [Display(Name = "破線・点線・点線", Description = "線・点・点の順にくり返します")]
         DashDotDot,
 
-        [Display(Name = "カスタム", Description = "「破線の形」で並びを決めます")]
+        [Display(Name = "カスタム", Description = "「破線パターン」で並びを決めます")]
         Custom,
     }
 }

@@ -2,6 +2,7 @@
 using Vortice.Mathematics;
 using YMM43D.Graphics;
 using YMM43D.Graphics.Meshes;
+using YMM43D.Graphics.Models;
 using YMM43D.Plugin;
 using YMM43D.Commons;
 using YukkuriMovieMaker.Commons;
@@ -68,7 +69,11 @@ namespace Extrusion3D
                     return false;
                 }
 
-                built = known = new Built(InputVersion, depth, paintsSides, side, ExtrusionShape.Build(image, depth, paintsSides), [Plain, paintsSides ? Plain : side]);
+                var shape = built is { } last && last.Depth == depth && last.PaintsSides == paintsSides && last.Image.Width == image.Width && last.Image.Pixels.AsSpan().SequenceEqual(image.Pixels)
+                    ? last.Geometry
+                    : ExtrusionShape.Build(image, depth, paintsSides);
+
+                built = known = new Built(InputVersion, image, depth, paintsSides, side, shape, [Plain, paintsSides ? Plain : side]);
             }
 
             geometry = known.Geometry;
@@ -77,7 +82,7 @@ namespace Extrusion3D
             return geometry.Faces.Length > 0;
         }
 
-        private sealed record Built(int Version, float Depth, bool PaintsSides, Color4 Side, SurfaceGeometry Geometry, Color4[] Colors);
+        private sealed record Built(int Version, ModelImage Image, float Depth, bool PaintsSides, Color4 Side, SurfaceGeometry Geometry, Color4[] Colors);
 
         protected override WorldBounds GetLocalBounds(in FrameContext itemTime)
         {

@@ -10,7 +10,6 @@ namespace YMM43D.PreviewTool.Rendering
             && ShowsHandle == other.ShowsHandle
             && XRay == other.XRay
             && MeshRevision == other.MeshRevision
-            && Vector3.Distance(Right, other.Right) < 0.01f
-            && Vector3.Distance(Up, other.Up) < 0.01f;
+            && (!ShowsHandle || (Vector3.Distance(Right, other.Right) < 0.01f && Vector3.Distance(Up, other.Up) < 0.01f));
     }
 }

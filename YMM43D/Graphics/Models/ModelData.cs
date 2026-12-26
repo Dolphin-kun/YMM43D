@@ -1,5 +1,6 @@
 ﻿using System.Numerics;
 using YMM43D.Commons;
+using YMM43D.Graphics.Models.Presets;
 
 namespace YMM43D.Graphics.Models
 {
@@ -27,6 +28,8 @@ namespace YMM43D.Graphics.Models
 
         public Matrix4x4 Root { get; } = root ?? Matrix4x4.Identity;
 
+        public int[][] Children { get; } = ChildrenOf(bones ?? []);
+
         public bool HasBones => Bones.Length > 0 && Influences.Length == Vertices.Length;
 
         public ModelMorph[] Morphs { get; } = morphs ?? [];
@@ -49,6 +52,14 @@ namespace YMM43D.Graphics.Models
         public ModelInherit[] Inherits { get; init; } = [];
 
         public int[] BoneOrder { get; init; } = [];
+
+        internal IReadOnlyDictionary<int, ModelIk> IkOf => field ??= Iks.DistinctBy(one => one.Bone).ToDictionary(one => one.Bone);
+
+        internal IReadOnlyDictionary<int, ModelInherit> InheritOf => field ??= Inherits.DistinctBy(one => one.Bone).ToDictionary(one => one.Bone);
+
+        internal ModelRig Rig => field ??= new ModelRig(this);
+
+        internal ModelPresets Presets => field ??= new ModelPresets(this);
 
         public bool IsSolved => Iks.Length > 0 || Inherits.Length > 0;
 
@@ -106,6 +117,13 @@ namespace YMM43D.Graphics.Models
             }
 
             return found ? new WorldBounds(min, max) : Bounds;
+        }
+
+        private static int[][] ChildrenOf(ModelBone[] bones)
+        {
+            var children = Enumerable.Range(0, bones.Length).ToLookup(bone => bones[bone].Parent);
+
+            return [.. Enumerable.Range(0, bones.Length).Select(bone => children[bone].ToArray())];
         }
 
         private static WorldBounds[] MeasureBones(Vertex[] vertices, ModelBone[]? bones, ModelInfluence[]? influences)

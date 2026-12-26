@@ -1,11 +1,13 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
     public static class ModelMotions
     {
         private const int MostRemembered = 8;
+        private const float SameFrame = 2e-3f;
 
         private static readonly ConditionalWeakTable<ModelData, Dictionary<ModelData, ModelAnimation[]>> made = [];
 
@@ -52,7 +54,7 @@ namespace YMM43D.Graphics.Models
                     return one;
             }
 
-            return null;
+            return model.Presets.Find(name);
         }
 
         public static IReadOnlyList<string> Names(ModelData model, string? file)
@@ -69,6 +71,12 @@ namespace YMM43D.Graphics.Models
             {
                 if (!names.Contains(one.Name))
                     names.Add(one.Name);
+            }
+
+            foreach (var name in model.Presets.Names)
+            {
+                if (!names.Contains(name))
+                    names.Add(name);
             }
 
             return names;
@@ -110,24 +118,6 @@ namespace YMM43D.Graphics.Models
                 0f, 0f, 0f, 1f);
 
             return true;
-        }
-
-        private static bool Alike(in Matrix4x4 a, in Matrix4x4 b)
-        {
-            var slack = MathF.Max(MathF.Max(a.Translation.Length(), b.Translation.Length()) * 2e-3f, 1e-4f);
-
-            if ((a.Translation - b.Translation).Length() > slack)
-                return false;
-
-            return MathF.Abs(a.M11 - b.M11) < 2e-3f
-                && MathF.Abs(a.M12 - b.M12) < 2e-3f
-                && MathF.Abs(a.M13 - b.M13) < 2e-3f
-                && MathF.Abs(a.M21 - b.M21) < 2e-3f
-                && MathF.Abs(a.M22 - b.M22) < 2e-3f
-                && MathF.Abs(a.M23 - b.M23) < 2e-3f
-                && MathF.Abs(a.M31 - b.M31) < 2e-3f
-                && MathF.Abs(a.M32 - b.M32) < 2e-3f
-                && MathF.Abs(a.M33 - b.M33) < 2e-3f;
         }
 
         private static ModelAnimation[] Retarget(ModelData model, ModelData source)
@@ -172,7 +162,7 @@ namespace YMM43D.Graphics.Models
 
                 var turn = now * back;
 
-                return Alike(turn, Matrix4x4.Identity) ? null : turn;
+                return turn.IsAlike(Matrix4x4.Identity, SameFrame) ? null : turn;
             }
 
             var hips = -1;
@@ -218,7 +208,7 @@ namespace YMM43D.Graphics.Models
                     slots[one.Bone] = bone;
                     resting[one.Bone] = one.Translation;
 
-                    var same = !animation.Relative && Alike(inverse, one.RestInverse);
+                    var same = !animation.Relative && inverse.IsAlike(one.RestInverse, SameFrame);
                     var kept = same ? inverse : one.RestInverse;
 
                     if (!animation.Relative && !same)

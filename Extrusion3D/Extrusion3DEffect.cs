@@ -4,7 +4,6 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -54,8 +53,6 @@ namespace Extrusion3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Extrusion3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Thickness, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Thickness, Gloss, GlossSharpness];
     }
 }

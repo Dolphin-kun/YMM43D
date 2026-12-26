@@ -21,11 +21,12 @@ YMM43D.dll は、YMM4 のプラグインから 3D 描画を行うための土台
 
 ## 1. 全体像
 
-プラグインから触るのは次の 3 つの名前空間です。
+プラグインから触るのは次の名前空間です。
 
 | 名前空間 | 内容 |
 |---|---|
 | `YMM43D.Plugin` | 継承する基底クラス |
+| `YMM43D.Plugin.Deform` | 板や立体を変形させるエフェクトの土台 |
 | `YMM43D.Commons` | 3D の語彙。座標・時間・カメラ・光・描画コンテキスト |
 | `YMM43D.Graphics` | 描画部品。パイプライン・メッシュ・マテリアル・シェーダー |
 
@@ -50,6 +51,8 @@ YMM43D.dll は、YMM4 のプラグインから 3D 描画を行うための土台
 
 YMM4 は同じアイテムを、プレビューなど複数の描画系統で同時に描くことがあります。系統ごとにソースやプロセッサが作られるため、登録も `IGraphicsDevicesAndContext` ごとに分けて持ちます。別のアイテムを描くときは、`Render3DContext.SourceDevices` と同じ系統のものが使われます。
 
+図形アイテムのソースを本体がまだ作っていないときは、3Dプレビューが `CreateShapeSource` を呼んで自分で作ります。置いた直後に板で出るのを防ぐためです。描くたびに変わる状態は、パラメータではなくソースの側に持たせてください。
+
 ひとつのアイテムに対して、プレビューは次の順に描画元を探します。
 
 1. アイテム自身が `I3DProvider` を実装しているか
@@ -73,7 +76,7 @@ YMM4 は同じアイテムを、プレビューなど複数の描画系統で同
 </ItemGroup>
 ```
 
-ターゲットフレームワークは YMM4 本体に合わせます（`net10.0-windows`）。
+ターゲットフレームワークは YMM4 本体に合わせます（`net11.0-windows10.0.19041.0`）。
 
 同梱の実装が、そのまま例になります。
 
@@ -139,7 +142,11 @@ public class CubePlugin : IShapePlugin
 
 `ShapeParameter3DBase` を継承し、`Create3DSource` を実装します。`CreateShapeSource` は基底クラスが実装済みで、生成したソースを自動的に登録します。
 
-`GetAnimatables()` の戻り値には `CameraSyncAnimation` を必ず含めてください。これはシーンカメラの変化を YMM4 に伝えるためのダミーで、含めないとカメラを動かしても標準プレビューが更新されません。
+`GetAnimatables()` は `base.GetAnimatables()` を先頭に置いてから、自分の `Animation` を並べます。基底クラスが持つ回転の中心（中心X・Y・Z）が抜けると、その欄だけ中間点が打てなくなります。
+
+「親」の欄も基底クラスが持っています。親やそのボーンについていく動きは `GroupLookup` が置き場所に掛けるので、描く側で書くことはありません。
+
+ExO 出力（`CreateMaskExoFilter` / `CreateShapeItemExoFilter`）は基底クラスが空で実装しています。出力するときだけ上書きしてください。
 
 ```csharp
 internal sealed class CubeParameter : ShapeParameter3DBase
@@ -159,14 +166,7 @@ internal sealed class CubeParameter : ShapeParameter3DBase
         => new CubeSource(devices, this);
 
     protected override IEnumerable<IAnimatable> GetAnimatables()
-        => [Size, RotationX, CameraSyncAnimation];
-
-    // ExO 出力を行わない場合は空を返す
-    public override IEnumerable<string> CreateMaskExoFilter(
-        int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription maskDesc) => [];
-
-    public override IEnumerable<string> CreateShapeItemExoFilter(
-        int keyFrameIndex, ExoOutputDescription desc) => [];
+        => [.. base.GetAnimatables(), Size, RotationX];
 }
 ```
 
@@ -180,6 +180,12 @@ internal sealed class CubeParameter : ShapeParameter3DBase
 | `GetWorldBounds(in FrameContext)` | 形状がワールド空間で占める範囲（`WorldBounds`）を返します。出力画像の大きさを決めるのに使います。`Draw` の中で回転を掛ける場合は、どの向きに回っても収まる範囲を返してください。大きさが無い範囲を返すと何も描画しません |
 
 描画先の大きさの決定、カメラ行列の解決、コマンドリストの生成は基底クラスが行います。
+
+コマごとに中身が進む図形は、`Prepare` をオーバーライドして、そこで進めてください。`Prepare` は `Update` のはじめに 1 回だけ呼ばれます。`Draw` は影・残像・ほかのアイテムの奥行きのために 1 コマに何度も呼ばれるので、そこで進めると動きが狂います。
+
+`Prepare` は、ほかのアイテムが描く `Draw` と同時に動くことがあります。進めた状態は `lock` で守ってください。
+
+ほかのアイテムは、こちらの `Prepare` を待たずに影や奥行きを描くことがあり、そのときの影は 1 コマ前の姿になります。時刻だけで決まる形は、状態を持たずに `item.Time` から求めてください。
 
 ```csharp
 internal sealed class CubeSource : Shape3DSourceBase
@@ -258,10 +264,7 @@ public class ExtrusionEffect : VideoEffect3DBase
         => AttachProcessor(new ExtrusionProcessor(this, devices));
 
     protected override IEnumerable<IAnimatable> GetAnimatables()
-        => [Thickness, CameraSyncAnimation];
-
-    public override IEnumerable<string> CreateExoVideoFilters(
-        int keyFrameIndex, ExoOutputDescription desc) => [];
+        => [.. base.GetAnimatables(), Thickness];
 }
 ```
 
@@ -282,6 +285,9 @@ public class ExtrusionEffect : VideoEffect3DBase
 | `TryDrawGroupMemberSolid(in Render3DContext, in DrawContext3D)` | その 3D をそのまま描く。`Draw` の先頭で呼び、`true` なら自前の描画はしない |
 | `ParentsGroupMembers` | 中に 3D が無いときも、グループ制御の中心を軸にした親として掛けるか（「3D空間に置く」だけ `true`） |
 | `GetGroupParentMatrix(in FrameContext)` | 親として掛ける行列。回転を持つエフェクトはここで返す |
+| `PlacesGroupMember` | 受け取った 3D を並べ直すエフェクトか（既定は `false`）。`true` にすると、受け取った 3D の大きさと向きがワールド行列に入らなくなるので、`GetSolidMatrix` で受け取って自分で掛ける |
+| `GetSolidMatrix(I3DProvider)` | 受け取った 3D の大きさと向き |
+| `GetPivot(in FrameContext)` | 描くものの中心。後ろに重ねた「3D空間に置く」は、ここを軸に回す。既定は受け取った 3D の中心で、無ければ原点。`ScalesToInputSize` を `false` にしたものは、絵の中心を返す |
 | `IsGroupEffect` / `GroupMemberSolid` | グループ制御に付けられたか / 見つかった中身 |
 | `GroupMemberProcessor` | その中身がこのプラグインのエフェクトのときの処理側。配置だけ引き継ぎたいときに使う |
 | `UsesGroupMemberBounds` | 占める範囲もその中身に合わせるか。縁や複製で外に広がるものは `false` にする（既定は `true`） |
@@ -335,7 +341,7 @@ internal sealed class ExtrusionProcessor : VideoEffect3DProcessorBase
 
 ### 入力画像をテクスチャとして使う
 
-3D 描画は YMM4 とは別のデバイスで行うため、入力画像をそのままテクスチャとして使うことはできません。`GetTexture(device)` を呼べば、基底クラスが共有テクスチャを介して変換したものを返します。実寸は `TryGetSize(out size, out offset)` で取れます。焼き込みは `Update` の中で済ませてあるので、`Draw` がプレビューのスレッドから呼ばれても安全です（[実装上の注意](#8-実装上の注意)を参照）。
+3D 描画は YMM4 とは別のデバイスで行うため、入力画像をそのままテクスチャとして使うことはできません。`GetTexture(device)` を呼べば、基底クラスが共有テクスチャを介して変換したものを返します。前に重ねた 3D エフェクトを受け取っているときは、そのエフェクトが持つ絵を返します（持っていなければ null）。実寸は `TryGetSize(out size, out offset)` で取れます。焼き込みは `Update` の中で済ませてあるので、`Draw` がプレビューのスレッドから呼ばれても安全です（[実装上の注意](#8-実装上の注意)を参照）。
 
 > **サンプルした色は `Unpremultiply()` に通してください。** Direct2D の画像は色に不透明度をあらかじめ掛けた形（乗算済みアルファ）です。陰影・霧・混ぜ合わせはどれも掛かっていない色を前提にしているので、割り戻さないと不透明度が二度掛かります。登場・退場で薄くしたときに色まで一緒に沈み、消え際が黒ずんで見えます。
 
@@ -345,12 +351,12 @@ internal sealed class ExtrusionProcessor : VideoEffect3DProcessorBase
 
 ### 板を変形させるエフェクトを作る
 
-`Deform3DProcessorBase<TConstants>` と `Deform.hlsli` は、「アイテムの絵を貼った板を、頂点シェーダーで動かす」形のエフェクトのための土台です。湾曲3D・波打ち3D・折る3D・砕け散る3D はすべてこれに乗っており、それぞれ別のアセンブリになっています。
+`Deform3DProcessorBase<TConstants>` と `DeformVertex.hlsli` は、「アイテムの絵を貼った板を、頂点シェーダーで動かす」形のエフェクトのための土台です。湾曲3D・波打ち3D・折る3D・砕け散る3D はすべてこれに乗っており、それぞれ別のアセンブリになっています。
 
-エフェクト側が書くのは、hlsl の関数2つだけです。
+エフェクト側が書くのは、hlsl の関数2つだけです。`WaveVertex.hlsl` のように、`<名前>Vertex.hlsl` という名前にします。
 
 ```hlsl
-#include "../../YMM43D/Shaders/Deform.hlsli"
+#include "../../YMM43D/Shaders/DeformVertex.hlsli"
 
 cbuffer MyConstants : register(b1) { float Amount; };
 
@@ -361,17 +367,24 @@ float3 Deform(float3 local, float3 piece) { ... }
 float DeformFade(float3 local, float3 piece) { return 1.0; }
 ```
 
-`VSMain` と `PSMain` は `Deform.hlsli` にあり、`Deform` を前方宣言だけ見て組み立てています。**法線は自動で出ます。** 少しずらした2点を同じ `Deform` に通し、その差から求めているので、変形の式を書けば陰影も霧もアルファも付いてきます。
+頂点シェーダーの入口は `DeformVertex.hlsli` にあり、`Deform` を前方宣言だけ見て組み立てています。**法線は自動で出ます。** 少しずらした2点を同じ `Deform` に通し、その差から求めているので、変形の式を書けば陰影も霧もアルファも付いてきます。塗る側のシェーダーは YMM43D のものが使われます。
+
+立体に掛けたときのために、`<名前>SolidVertex.hlsl` も置いてください。中身は2行です。
+
+```hlsl
+#define DEFORM_SOLID
+#include "WaveVertex.hlsl"
+```
 
 `local` は板の上の位置で、x と y は -0.5〜0.5、z は 0 です。**この物差しは板の幅を 1 とします。** px で受け取った値は幅で割ってから渡してください（`Wave3DProcessor.ToPlaneUnits` が例です）。奥行きも同じ物差しで動き、描画時に画像の幅に合わせて拡大されるので、大きい画像でも小さい画像でも「曲げ90度」が同じ見え方になります。
 
 `piece` は破片の中心です。つながった板では `local` と同じ値が入ります。`DeformGrid.Create(x, y, separated: true)` で作ると1マスずつ切り離した板になり、破片ごとに別々へ動かせます。
 
-C# 側は `Deform3DProcessorBase<TConstants>` を継承して4つを用意します。
+C# 側は `YMM43D.Plugin.Deform` の `Deform3DProcessorBase<TConstants>` を継承して4つを用意します。
 
 | 用意するもの | 何を返すか |
 |---|---|
-| `ShaderName` | どの hlsl を使うか。自分のアセンブリから探され、`Deform.hlsli` は YMM43D から拾われる |
+| `ShaderName` | どのシェーダーを使うか。`"Wave"` を返すと、自分のアセンブリの `WaveVertex` と `WaveSolidVertex` が使われる |
 | `GetGrid` | 板を何マスに割るか。折り目や破片の境目に頂点が来るように決める |
 | `GetConstants` | b1 へ送る値 |
 | `GetExtent` | 変形後にどこまではみ出すか。描画先の大きさと遮蔽の判定に使う |
@@ -403,16 +416,18 @@ pipeline.Draw(context, constants, new DrawSettings
 |---|---|
 | `Blend` | 合成方法。`Normal` / `Add` / `Subtract` / `Multiply` / `Screen` |
 | `Culling` | `None` / `Back`（前面のみ）/ `Front`（背面のみ） |
-| `IgnoreDepth` | 深度テストを無効にして常に手前に描く。YMM4 の「最前面に表示」に対応 |
+| `IgnoreDepth` | 深度テストを無効にして常に手前に描く |
 | `SkipDepthWrite` | 深度テストは行うが書き込まない。半透明な板を描くときに使う |
+| `DepthOnly` | 色を塗らず、深度だけを書く |
+| `MatchesDepth` | 先に書いた深度とちょうど同じ位置の画素だけを塗る。重なりの多い葉などを、いちばん手前の 1 枚だけ塗るときに使う |
 | `Texture` | ピクセルシェーダーのスロット 0 に設定するテクスチャ |
-| `Sampler` | 省略時はリニア補間のサンプラー |
+| `Sampler` | `Texture` と一緒に割り当てるサンプラー。省略時はリニア補間で、端の外は端の色 |
 | `Bump` / `Glow` / `Feel` / `Shade` | 3Dモデルの材質ごとの画像（凹凸・発光・質感・影の色）。t5〜t8 に入る |
 | `Mirror` | 映り込みに使う風景の画像。t9 に入る |
 
 `Bump` 以下はモデル描画が使うもので、自作のマテリアルでは渡す必要はありません。入れたものだけが割り当てられます。
 
-`DrawContext3D.ToDrawSettings()` を使うと、アイテムの合成モードと「最前面に表示」が反映された `DrawSettings` が得られます。カリングとテクスチャだけを足してください。
+`DrawContext3D.ToDrawSettings()` を使うと、アイテムの合成モードが反映された `DrawSettings` が得られます。カリングとテクスチャだけを足してください。YMM4 の「手前に表示」は YMM43D がまとめて扱うので、プラグイン側ですることはありません。
 
 ### メッシュとマテリアル
 
@@ -466,53 +481,78 @@ using var mesh = new SurfaceMesh(device, solid, [new Color4(1f, 1f, 1f, 1f)]);
 | `CutLoop(edge)` | 輪に沿って面を半分に割り、増えた頂点を返す |
 | `WithPoints(points)` | つながりはそのままに、頂点の位置だけ入れ替える（表は作り直しません） |
 
-形を組み替える操作は `MeshEdit` の拡張メソッドです。どれも新しい `MeshTopology` を返し、もとは変えません。
+形を組み替える操作は `MeshTopology` の拡張メソッドです。どれも新しい `MeshTopology` を返し、もとは変えません。できないときは `null` を返します。選んだものは、頂点・辺・面それぞれの番号で渡します。
 
 | メソッド | 説明 |
 |---|---|
-| `Extrude(selection)` | 選んだ面を複製して持ち上げ、ふちに側面を張る。増えた頂点を返す |
-| `Delete(selection)` | 選んだ頂点を使う面を消し、余った頂点を詰める |
-| `MakeFace(selection)` | 3〜8 点を、まん中まわりの角度順に並べて面を 1 枚作る |
-| `Merge(selection)` | 選んだ頂点をまん中の 1 点にまとめ、潰れた面を落とす |
-| `Subdivide()` | すべての面を、辺の真ん中と面のまん中で割る（n 角形 → n 枚の四角） |
+| `Extrude(faces, edges, vertices)` | 選んだところを複製し、もととのあいだに面を張る。増えた頂点を返す |
+| `DeleteVertices` / `DeleteEdges` / `DeleteFaces` | 選んだものと、それを使う面を消し、余った頂点を詰める |
+| `Fill(vertices, edges)` | 選んだ頂点か辺の輪に面を張る |
+| `MergeAt(vertices, place)` | 選んだ頂点を 1 点にまとめ、潰れた面を落とす |
+| `Subdivide(edges, cuts)` | 選んだ辺を割り、面を細かくする |
 | `LinkedTo` / `Grown` / `Shrunk` | つながりを辿る / 隣まで広げる / ふちを外す |
 | `SlideRails(selection)` | 頂点ごとに、滑らせる先の 2 点を返す |
-
-2D の輪郭から立体を作るときは `OutlineSolid` を使います。`Build(点, OutlineForm, 厚み, 分割数)` が、押し出し（`Extrude`）か回転体（`Lathe`）の `SurfaceGeometry` を返します。へこんだ形も耳切りで三角に割ります。`UnitScale(点, 形, 厚み)` は、`ScaledToUnit()` が掛ける倍率と同じ値を先に返すので、**元の点がどこへ行くかを、形を作らずに知る**ことができます。
-
-> `OutlineSolid` は**まだ 3Dアイテムの「形」には出していません**（使い勝手を作り直すため）。自作のプラグインからは今のまま呼べます。
 
 > 法線の向きは、絵には出ません。シェーダーが必ずカメラ側へ向け直してから陰影を計算するためです。それでも `Normals` は外向きで揃えてあります。裏返っていると、面の並び順を揃える `FacingOutward()` が逆に働くためです。
 
 ### シェーダーの記述
 
-HLSL はプロジェクトの `Shaders` フォルダに置き、埋め込みリソースとして持ちます。`ShaderLibrary.Compile` が読み出し、`#include` を展開してから実行時にコンパイルします。
+HLSL はプロジェクトの `Shaders` フォルダに置き、**ビルドのときにコンパイルして**、できた `.cso` を埋め込みリソースとして持ちます。実行時にはコンパイルしません。YMM4 本体や YukkuriMovieMaker.Plugin.Community と同じやり方です。
 
-拡張子は役割で使い分けます。`.hlsl` は入口を持つシェーダー本体、`.hlsli` は `#include` されるだけの部品です（C の `.h` と同じ立場で、単体ではコンパイルしません）。
+コンパイルは C++ のプロジェクト `YMM43D.Shader` が受け持ちます。シェーダーだけを並べた vcxproj で、C++ のコードは入っていません。ビルドには Visual Studio の「C++ によるデスクトップ開発」が要ります。
 
-```xml
-<ItemGroup>
-  <EmbeddedResource Include="Shaders\**\*.hlsl" />
-  <EmbeddedResource Include="Shaders\**\*.hlsli" />
-</ItemGroup>
-```
+- `.hlsl` 1 つが、シェーダー 1 つになります。入口の名前は `main` です。頂点とピクセルは別のファイルに分けます。
+- `.hlsli` は `#include` されるだけの部品です（C の `.h` と同じ立場で、単体ではコンパイルしません）。
+
+シェーダーを足す手順です。
+
+1. `Shaders` フォルダに `MyVertex.hlsl` と `MyPixel.hlsl` を作る。
+2. `YMM43D.Shader.vcxproj` に足し、「シェーダーの種類」を選ぶ。
+
+   ```xml
+   <FxCompile Include="..\MyPlugin\Shaders\MyVertex.hlsl">
+     <ShaderType>Vertex</ShaderType>
+   </FxCompile>
+   ```
+
+3. 使う側の csproj に、できた `.cso` を埋め込む。
+
+   ```xml
+   <EmbeddedResource Include="..\YMM43D.Shader\bin\MyVertex.cso" Link="Shaders\MyVertex.cso" />
+   ```
+
+`.cso` は全部 `YMM43D.Shader\bin` に集まるので、**ファイル名はソリューション全体で重ならないように**してください。
+
+> **ソリューション全体のビルドは Visual Studio か MSBuild.exe で行ってください。** `dotnet build` は C++ のプロジェクトをビルドできません。
+
+使うときは、名前を `ShaderMaterial` に渡します。
 
 ```csharp
-var assembly = typeof(MyMaterial).Assembly;
-
-VertexShaderBytecode = ShaderLibrary.Compile(assembly, "My.hlsl", "VSMain", "vs_5_0");
-var psBytes = ShaderLibrary.Compile(assembly, "My.hlsl", "PSMain", "ps_5_0");
+var material = new ShaderMaterial(device, typeof(MySource).Assembly, "MyVertex", "MyPixel", "MyDepth");
 ```
 
-同じアセンブリ・ファイル・入口・プロファイルの組は一度だけコンパイルされ、2回目からは覚えている結果が返ります。アイテムを増やしてもコンパイルの時間は増えません。入口を1つのファイルに `VSMain` / `PSMain` で置くなら、自分で呼ばずに `ShaderMaterial` を使うのがいちばん簡単です。頂点とピクセルを別のファイルに分けたときは、ファイル名と入口を個別に渡すコンストラクタを使ってください。
+最後の `"MyDepth"` は、影や奥行きだけを書くときのピクセルシェーダーです。省くと `"MyPixel"` が使われます。色を計算しないぶん軽くなるので、`AlphaCutoff` で切り抜く形には用意してください。中身は2行です。
 
-`#include "X.hlsli"` は、まず渡したアセンブリの `Shaders` から、無ければ YMM43D 本体から探します。**別のプラグインからも本体の部品を取り込めます。** 同じ名前は一度しか取り込まないので、取り込み順を気にする必要はありません。同じ名前のファイルを自分側に置けば、本体のものを差し替えられます。
+```hlsl
+#define YMM43D_DEPTH_ONLY
+#include "MyPixel.hlsl"
+```
 
-> **他のプロジェクトの hlsli を取り込むときは、書き込む道もファイルの場所に合わせてください。** 探すのはファイル名だけなので、実行時は `#include "Lighting.hlsli"` でも通ります。しかし Visual Studio のエディタはファイルの場所をたどるため、それだと見つけられず、その中の関数が軒並み「宣言されていません」と赤くなります。
+`ShaderMaterial` を使わずに中身のバイト列が欲しいときは `ShaderLibrary.Load(assembly, "MyVertex")` を呼びます。どちらも、まず渡したアセンブリから、無ければ YMM43D 本体から探します。**本体のシェーダーは名前を書くだけで使えます。**
+
+| 名前 | 内容 |
+|---|---|
+| `StandardVertex` | `VS_IN` を受け取って `PS_IN` を返す、ふつうの頂点シェーダー |
+| `TextureMaterialPixel` / `TextureMaterialDepth` | アイテムの絵を貼る |
+| `VertexColorMaterialPixel` / `VertexColorMaterialDepth` | 頂点の色で塗る |
+
+> **他のプロジェクトの hlsli を取り込むときは、自分のファイルからの相対パスで書いてください。**
 >
 > ```hlsl
-> #include "../../YMM43D/Shaders/Lighting.hlsli"
+> #include "../../YMM43D/Shaders/Standard.hlsli"
 > ```
+>
+> hlsli は YMM43D.dll には入っていません。別のソリューションで作るときは、`YMM43D/Shaders` の hlsli を手元に写し、同じ形の vcxproj を用意してください。
 >
 > 二重に取り込まれても壊れないよう、hlsli には見張り（`#ifndef`）を付けてあります。
 
@@ -528,12 +568,12 @@ YMM43D が持っている部品です。**どれも単体で完結している**
 | `Instance.hlsli` | 同じ形をまとめて描くときの置き場所の並び（register **t11**）と、それを掛ける `PlaceInstance` |
 | `Model.hlsli` | 3Dモデル専用。材質ごとの `cbuffer`（register **b1**）と画像（t5〜t9）、それらをまとめて塗る `ShadeModel` |
 
-`Standard.hlsli` を取り込むと、場の `cbuffer`、頂点入力 `VS_IN`（`Pos` / `Col` / `Tex` / `Nrm`）、ピクセル入力 `PS_IN`（`Pos` / `Col` / `Tex` / `Nrm` / `World`）、座標変換と法線変換を行う `VSMain`、陰影と霧と不透明度をまとめた `Shade` が揃います。
+`Standard.hlsli` を取り込むと、場の `cbuffer`、頂点入力 `VS_IN`（`Pos` / `Col` / `Tex` / `Nrm`）、ピクセル入力 `PS_IN`（`Pos` / `Col` / `Tex` / `Nrm` / `World`）、座標変換と法線変換を行う `MakeVertex`、陰影と霧と不透明度をまとめた `Shade` が揃います。頂点シェーダーが `StandardVertex` のままでよければ、書くのはピクセルシェーダーだけです。
 
 ```hlsl
-#include "Standard.hlsli"
+#include "../../YMM43D/Shaders/Standard.hlsli"
 
-float4 PSMain(PS_IN input) : SV_TARGET
+float4 main(PS_IN input) : SV_TARGET
 {
     return Shade(input.Col, input);
 }
@@ -545,19 +585,30 @@ float4 PSMain(PS_IN input) : SV_TARGET
 
 **b0 は場のもの、b1 はあなたのもの**です。自前の値は `register(b1)` に置いてください。b0 には触らなくてよく、並び順を合わせる必要もありません（「立体化3D」と「点群3D」がこの形です）。
 
-同じように、**テクスチャの t0 はアイテムの絵、t1 は光の並び、t2 は影の板**です。自前のテクスチャは `t3` から、サンプラーは `s2` から使ってください（s0 は絵、s1 は影の比較用）。t1 と t2 は描画の頭でまとめて割り当てられるので、あなたが渡す必要はありません。
+同じように、テクスチャとサンプラーも番号が決まっています。C# からは `ShaderSlots` の名前で書けます。
 
-なお 3Dモデルの描画は t3〜t9 まで使います（骨・表情・凹凸・発光・質感・影の色・風景）。これはモデル専用のシェーダーの中だけの取り決めなので、**自前のシェーダーが t3 から使うのは変わりません。**
+| 番号 | 中身 | `ShaderSlots` |
+|---|---|---|
+| t0 / s0 | アイテムの絵 | `Texture` / `TextureSampler` |
+| t1 | 光の並び | `Lights` |
+| t2 / s1 | 影の板 | `ShadowMaps` / `ShadowSampler` |
+| t3〜t9 | 3Dモデルのボーン・表情・凹凸・発光・質感・影の色・風景 | `Bones` / `Morphs` / `Bump` / `Glow` / `Feel` / `Shade` / `Mirror` |
+| t10 / s2 | すき間の暗さ | `Occlusion` / `OcclusionSampler` |
+| t11 / b3 | まとめて描くときの置き場所 | `Instances` / `InstanceConstants` |
+
+**自前のテクスチャは t12 から、サンプラーは s3 から使ってください。** 光・影・すき間の暗さは描画の頭でまとめて割り当てられるので、あなたが渡す必要はありません。
+
+s0 が割り当てられるのは、`Texture` を渡した描画だけです。渡さずに s0 を読むと、直前に描かれた物のサンプラーが使われ、端に反対側の色の線が出ることがあります。
 
 ```hlsl
-#include "Standard.hlsli"
+#include "../../YMM43D/Shaders/Standard.hlsli"
 
 cbuffer MyConstants : register(b1)
 {
     float4 MyColor;
 };
 
-float4 PSMain(PS_IN input) : SV_TARGET
+float4 main(PS_IN input) : SV_TARGET
 {
     return Shade(MyColor, input);
 }
@@ -591,8 +642,6 @@ public override void Draw(in Render3DContext render, DrawContext3D item)
 `CreateConstants(world, item)` は、不透明度と透過のしきい値を `DrawContext3D` から拾います。b1 のバッファはパイプラインが初回に作って使い回すので、こちらで用意するものはありません。b1 が要らないマテリアルは `Draw(context, scene, settings)` と、値を 2 つで呼びます。
 
 > `cbuffer` の大きさは 16 バイトの倍数でなければなりません。`float3` の後ろに `float` を置く、といった詰め方で揃えてください。余りは末尾に `float2 Padding;` のような詰め物を足します。
-
-> **hlsl ファイルは UTF-8 で保存してください。** コンパイラに渡すのは UTF-8 のバイト列です。別の文字コードで保存するとコメントの日本語が化け、場合によっては読み込みで末尾が欠けます。
 
 ### デバイスごとの資源
 
@@ -635,11 +684,12 @@ var pipeline = pipelines.Get(render.Device);
 | `I3DLocalTransform` | interface | 自分が使っているワールド行列を伝えられる。アイテムをまたいだ前後関係に使う |
 | `I3DBounds` | interface | 描くものが占める範囲を伝えられる。3Dプレビューで掴む範囲に使う |
 | `I3DVideoEffect` | interface | `I3DProvider` と `I3DTextureProvider` の両方 |
-| `I3DGeometrySource` / `I3DVolumeSource` | interface | 描く形そのものを渡せる。散布3D の「置く面」やブーリアンの相手に使われる |
+| `I3DGeometrySource` / `I3DVolumeSource` | interface | 描く形そのものを渡せる。散布3D の「配置面」やブーリアンの相手に使われる |
 | `I3DInstancing` | interface | `DrawContext3D.Instances` を受け取り、同じ形を一度に何個も描ける。散布3D はこれを持つものを 1 回の描画でまとめて並べる |
-| `I3DIgnoresSourceImage` | interface | エフェクトに付けると、そのアイテム自身の絵を描かずに済ませる。元の絵を使わないエフェクト用 |
+| `IItemReference` | interface | ほかのアイテムを番号（`ItemId`）で指していることの宣言。コピーで番号が重なったアイテムを親や相手に選ぶと、選ばれたアイテムの番号が新しくなる。それを指していた側では `Repoint(前の番号, 新しい番号)` が呼ばれるので、覚えている番号を書き換える。`ShapeParameter3DBase` の「親」は対応済み |
+| `I3DIgnoresSourceImage` | interface | エフェクトに付けると、3D の図形に掛けたとき、元の絵を描くことも取り込むことも省く。中身の立体を自分で描き、元の絵を使わないエフェクト用。手前に別のエフェクトがあるときは省かない。`IgnoresImageOf` を実装すると、どの図形で省くかを変えられる |
 | `Render3DContext` | struct | 描画先のデバイス・コンテキストとカメラ行列 |
-| `DrawContext3D` | class | 1 つのアイテムを描画するための情報 |
+| `DrawContext3D` | record | 1 つのアイテムを描画するための情報。一部だけ変えて渡すときは `item with { World = … }` と書く |
 | `Provider3DRegistry` | static class | パラメータとプロバイダーの対応表 |
 | `GroupEffectSource` | static class | グループ制御に付けたエフェクトかどうかの判定と、受け取る 3D の中身（同じグループの前のエフェクトの結果、または中のアイテムの 3D）の取得 |
 
@@ -649,7 +699,7 @@ var pipeline = pipelines.Get(render.Device);
 |---|---|---|
 | `WorldScale` | static class | ピクセルとワールド単位の換算（1 単位 = 100px） |
 | `WorldBounds` | struct | 描くものがワールド空間で占める範囲。出力画像の大きさを決めるのに使う |
-| `Rotation3D` | static class | 度からの回転行列の生成と、角度の折り返し |
+| `Rotation3D` | static class | 度からの回転行列の生成と、角度の折り返し。`Nearest` は、同じ向きを表す角度のうち、渡した角度に近いほうを返す |
 | `FrameContext` | struct | フレーム位置・長さ・FPS の組。`ForItem` でタイムライン上の位置からアイテムの頭から数えた時刻を作り、`IsAlive` でその位置にアイテムがいるかを調べる |
 | `AnimationExtensions` | static class | `Animation` を `FrameContext` で評価する。差分で動かす `Nudge` / `NudgeAt` も持つ |
 | `EditScope` | struct | ドラッグの結果をアニメーションのどこに書き込むか（全体か、中間点か）。`NudgePosition` で位置3つをまとめて動かす |
@@ -657,8 +707,8 @@ var pipeline = pipelines.Get(render.Device);
 | `SurfaceGloss` | struct | 光の映り込みの強さと鋭さ |
 | `ScreenPlacement` | struct | YMM4 が出来上がった絵に掛ける配置（位置・拡大率・回転・Z）。`ToImageSpace` がその逆変換、`HostScale` が後から掛かる倍率 |
 | `ImageArea` | struct | 画像座標での範囲。`ForScreen` が画面の見える範囲を画像座標へ移す |
-| `RenderArea` | struct | 作る絵の大きさと原点。`Measure` がワールドの範囲から決め、`Reach` が絵の届く先を返す |
-| `ImageProjection` | static class | 接平面座標から画像座標への変換と、そこからの射影行列の組み立て |
+| `RenderArea` | struct | 作る絵の画素数・原点・細かさ。`Measure` がワールドの範囲から決め、`ToGrid` が細かさに合わせて画素を割り当てる。`Span` は画像座標での大きさ、`Reach` は絵の届く先 |
+| `ImageProjection` | static class | 接平面座標から画像座標への変換と、そこからの射影行列の組み立て。`Project` は、点が画像のどこに写るかを返す |
 
 #### カメラと光
 
@@ -669,7 +719,7 @@ var pipeline = pipelines.Get(render.Device);
 | `CameraMove` | struct | カメラをどれだけ動かすかの差分 |
 | `CameraPose` | struct | ある時点でのカメラの位置・注視点・上方向 |
 | `SceneProjection` | static class | シーンを画面に写す射影。クリップ面と画角の決め方 |
-| `ICameraSync` / `CameraSync` | interface / class | カメラの変化を YMM4 に伝える |
+| `ICameraSync` | interface | カメラの変化を YMM4 に伝え、標準プレビューを描き直させる。基底クラスが実装済み |
 | `ISceneLightSource` | interface | 自分で位置を持つ光源アイテム |
 | `IPlacedSceneLightSource` | interface | アイテムの置き場所に従って光るもの。3D図形の形状パラメータでも実装できる |
 | `ISceneEnvironment` | interface | 環境光と霧を決めるアイテム |
@@ -776,7 +826,7 @@ Matrix4x4.CreateTranslation(-bounds.Center)
 | `PickRay` | struct | 画面上の1点から伸ばす半直線 |
 | `TransformGizmo` | struct | アイテムを動かす向きの案内。矢印と輪の当たり判定。`Orientation` で傾けて出せる |
 | `GizmoHandle` | enum | 案内のどこを掴んでいるか。動かす `MoveX/Y/Z`、面の `PlaneXY/YZ/ZX`、回す `RotateX/Y/Z`、軸ごとに拡大する `ScaleX/Y/Z`、全体を拡大する `ScaleAll` |
-| `GizmoStyle` | enum | 案内の出し方。矢印だけ・矢印と輪・3本の輪だけ（骨） |
+| `GizmoStyle` | enum | 案内の出し方。動かす矢印・回す輪・拡大する棒 |
 | `ISceneMarkerSource` | interface | 3Dプレビューに目印を出すアイテム。掴んで動かされたら差分を受け取る |
 | `SceneMarker` | struct | 目印の見た目と場所 |
 | `MarkerKind` | enum | 目印の絵柄。平行光・点光源・スポットライト・カメラ |
@@ -788,13 +838,12 @@ Matrix4x4.CreateTranslation(-bounds.Center)
 | `World` | アイテムの位置・拡大率・回転を反映したワールド行列 |
 | `Opacity` | 0.0〜1.0 の不透明度。フェードイン・アウトも反映済み |
 | `Blend` | 合成方法 |
-| `IsAlwaysOnTop` | YMM4 の「最前面に表示」 |
 | `Time` | アイテム内での時間位置 |
 | `Texture` | アイテムの 2D 描画結果。`RequiresMappedTexture` が false なら null |
 | `Instances` / `InstanceCount` | 同じ形を並べる置き場所の行列と、その数。`I3DInstancing` を実装したものにだけ渡る |
 | `ToDrawSettings(culling, texture)` | 合成方法などを反映した `DrawSettings` を作る |
 
-`Instances` が入っていると、`RenderPipeline` は同じ形を `InstanceCount` 個まとめて描きます。`Standard.hlsli` の `VSMain` はこれに対応済みです。頂点シェーダーを自分で書くときは、`SV_InstanceID` を受け取り、ワールド座標と法線に `PlaceInstance` を掛け、画面上の位置を `ClipPosition` で求めてください。
+`Instances` が入っていると、`RenderPipeline` は同じ形を `InstanceCount` 個まとめて描きます。`Standard.hlsli` の `MakeVertex` はこれに対応済みです。頂点シェーダーを自分で書くときは、`SV_InstanceID` を受け取り、ワールド座標と法線に `PlaceInstance` を掛け、画面上の位置を `ClipPosition` で求めてください。
 
 #### Render3DContext
 
@@ -803,9 +852,12 @@ Matrix4x4.CreateTranslation(-bounds.Center)
 | `Device` / `Context` | 描画に使う D3D11 デバイスとコンテキスト |
 | `View` / `Projection` | ビュー行列と射影行列 |
 | `ViewProjection` | 両者の積 |
+| `MainView` | 画面を見ているカメラのビュー行列。影を描く番でも変わらないので、カメラに向ける板や、画面に合わせた揺れはこちらから求める |
+| `IsFocusing` | あとからピントのぼかしが掛かる描画か。ぼかしは深度を頼りにするので、ふだん深度を書かないものも、このときは書く |
 | `SourceDevices` | この描画を行っている YMM4 側の描画系統。ほかのアイテムを描くとき、同じ系統のプロセッサを選ぶのに使う。3Dプレビューでは null |
 | `GetWorldViewProjection(in Matrix4x4 world)` | ワールド行列を掛けた最終変換 |
-| `GetCameraPosition()` | ワールド空間でのカメラ位置。レイマーチングなどで使う |
+| `GetCameraPosition()` | いま描いている視点の、ワールド空間での位置。影を描く番では光源の位置になる。レイマーチングなどで使う |
+| `GetCameraUp()` | いま描いている視点の、ワールド空間での上方向。向きに合わせて絵を貼るときなどに使う |
 | `CreateConstants(world, opacity, unlit)` | シーンの光と霧を込みで `TransformConstants` を作る |
 | `BindLights()` | 光の並びを t1 に割り当てる。描画の頭で YMM43D が済ませるので、自分で呼ぶ必要はない |
 
@@ -911,9 +963,9 @@ var constants = render.CreateConstants(world, item, unlit: false, gloss: Surface
 
 `SceneLight.WithShadow(濃さ, ぼかし)` を付けた光は、**さえぎった物の後ろを暗くします**。濃さは 0〜1 で、1 ならその光がまったく届かなくなります。ぼかしも 0〜1 で、大きいほど影のふちがやわらかくなります（板の上で 1.5〜12 画素ぶんの範囲を混ぜます）。
 
-影は**平行光・スポットライト・点光源のどれでも落とせます**。使う板の枚数は種類で変わり、平行光とスポットは 1 枚、**点光源は 6 面ぶんで 6 枚**です（`ShadowPlacement.SliceCount`）。合計 `ShadowMapArray.MaxSlices` 枚に収まるところまで、光源の並び順に割り当てます。枚数に上限があるのは、1 枚ごとに場をもう一度描くためです。
+影は**平行光・スポットライト・点光源のどれでも落とせます**。使う板の枚数は種類で変わり、平行光とスポットは 1 枚、**点光源は 6 面ぶんで 6 枚**です（`SceneLight.ShadowSlices`）。合計 `ShadowMapArray.MaxSlices` 枚に収まるところまで、光源の並び順に割り当てます。枚数に上限があるのは、1 枚ごとに場をもう一度描くためです。
 
-板の解像度は `SceneLighting.ShadowResolution`（既定 1024、256〜4096）で、`ISceneEnvironment.ShadowResolution` から決まります。標準の「3D環境」アイテムでは「影の細かさ」がこれにあたります。板は必要な枚数ぶんだけ作られ、足りなくなったときと解像度が変わったときに作り直されます。
+板の解像度は `SceneLighting.ShadowResolution`（既定 1024、256〜4096）で、`ISceneEnvironment.ShadowResolution` から決まります。標準の「3D環境」アイテムでは「影の解像度」がこれにあたります。板は必要な枚数ぶんだけ作られ、足りなくなったときと解像度が変わったときに作り直されます。
 
 **影を落とすかどうかは、深度だけを書く番に描くかどうかで決まります。** つまり遮蔽（穴あけ）に参加するものは、そのまま影も落とします。光の筋のように物を隠さないものは、`item.DepthOnly` で早く返せば影からも外れます。
 
@@ -974,25 +1026,25 @@ public void MoveMarker(in Vector3 shift, in FrameContext itemTime, in EditScope 
 | `DrawSettings` | struct | 1 回の描画ごとに変わる設定 |
 | `RenderStates` | class | デバイス上で共有される描画ステート一式 |
 | `IMesh` / `IMaterial` | interface | 形状とシェーダー。頂点が 65536 個を超える形状は `IndexFormat` に `R32_UInt` を返す |
-| `Vertex` | struct | 位置・色・UV・法線・接線を持つ標準頂点。法線が 0 の頂点は陰影を付けない。接線は法線マップ用で、長さ 0 なら凹凸を付けない |
+| `Vertex` | struct | 位置・色・UV・法線・接線・2 組目の UV を持つ標準頂点。法線が 0 の頂点は陰影を付けない。接線は法線マップ用で、長さ 0 なら凹凸を付けない |
 | `ISceneRotation3D` | interface | `RotationX` / `RotationY` / `RotationZ` を持つことの宣言。付けると 3Dプレビューの回転の輪から 3D で回せる |
 | `SurfaceGeometry` | record | 面の並びで表した形。頂点・法線・面・面グループ数 |
 | `SurfaceFace` | struct | 面 1 枚。頂点の並び・色を塗るグループ番号・なめらかに繋ぐかどうか |
 | `Primitives` | static class | 基本の形を作る。平面・正多面体5種・球・円柱・円錐・ドーナツ |
 | `SurfaceMesh` | class | `SurfaceGeometry` を GPU の頂点バッファにする |
 | `TransformConstants` | struct | 変換行列・不透明度・光・霧・環境光（上下）・塗り方を持つ標準定数バッファ |
-| `ShaderLibrary` | static class | 埋め込んだ hlsl の読み出しと `#include` の展開 |
-| `ShaderCompiler` | static class | HLSL の実行時コンパイル |
-| `ShaderMaterial` | class | 自分のアセンブリに埋め込んだ hlsl から作るマテリアル。1つのファイルの `VSMain` / `PSMain` からでも、別々のファイルと入口からでも作れる |
+| `ShaderSlots` | static class | テクスチャ・サンプラー・定数バッファの番号 |
+| `ShaderLibrary` | static class | 埋め込んだコンパイル済みシェーダー（.cso）の読み出し |
+| `ShaderMaterial` | class | 頂点・ピクセル・深度用のシェーダーの名前から作るマテリアル |
 | `DeviceResourceCache<T>` | class | デバイスごとの資源を保持する |
 | `GraphicsDevicePool` | static class | 3D 描画用の独立デバイスを貸し出す |
 | `D3D11Buffers` | static class | 頂点・インデックス・定数バッファの生成 |
 | `BlendMode` / `FaceCulling` | enum | 合成方法とカリング。`Accumulate` は乗算済みアルファのまま足し込む |
 | `SceneLightBuffer` | class | 光の並びを t1 に置く。`Render3DContext.BindLights` から使われる |
 | `ShadowMapArray` | class | 影の板。t2 に置く。解像度と枚数は場に合わせて作り直す |
-| `ModelLibrary` / `ObjModelLoader` / `GltfModelLoader` / `FbxModelLoader` | static class | `.obj` / `.gltf` / `.glb` / `.vrm` / `.fbx` の読み込みと、読んだ結果の使い回し |
+| `ModelLibrary` / `ObjModelLoader` / `GltfModelLoader` / `FbxModelLoader` / `PmxModelLoader` | static class | `.obj` / `.gltf` / `.glb` / `.vrm` / `.fbx` / `.pmx` の読み込みと、読んだ結果の使い回し |
 | `ModelMesh` | class | 読んだモデルを GPU へ載せたもの。材質ごとの部品と画像を持つ |
-| `ModelSurface` | record | 材質 1 つの表面の性質。凹凸・発光・質感・影の色・模様のずらし |
+| `ModelSurface` | record | 材質 1 つの表面の性質。凹凸・発光・質感・反射の強さ・影の色と境目・模様のずらしと、画像ごとにどちらの UV を使うか |
 | `ModelConstants` | struct | `ModelSurface` と `ModelPaint` をシェーダーの b1 の形にしたもの |
 | `ModelTextures` | struct | 材質 1 つに貼る画像のひとまとめ |
 
@@ -1005,7 +1057,7 @@ float size = parameter.Size.GetFloat(item.Time);   // 拡張メソッド
 double raw = parameter.Size.GetValue(item.Time);
 ```
 
-アイテム内の時間は `FrameContext.FromItem`、タイムライン全体での時間は `FrameContext.FromTimeline` で取得します。カメラはシーン全体に属するため、後者で評価します。
+`FrameContext` はアイテムの頭から数えた時間です。YMM4 から渡された説明（`TimelineItemSourceDescription`）からは `FrameContext.FromItem(description)` で、アイテムとタイムラインの位置からは `FrameContext.ForItem(item, timelineFrame, fps)` で作ります。
 
 ---
 
@@ -1041,13 +1093,15 @@ Direct2D で自分の描画を行う場合は `PrivateD2DContext` を使って�
 
 ### カメラ連動
 
-シーンカメラが動いても、YMM4 は自分のパラメータが変わったとは思わないため、標準プレビューを再描画しません。`CameraSyncAnimation` を `GetAnimatables()` に含めておくと、ライブラリ側がこのダミーの値を動かして再描画を促します。
+シーンカメラが動いても、YMM4 は自分のパラメータが変わったとは思わないため、標準プレビューを再描画しません。`ShapeParameter3DBase` と `VideoEffect3DBase` は `ICameraSync` を実装していて、カメラか光が変わるとライブラリ側が `TouchCameraSync()` を呼び、中身の無い変更を YMM4 に知らせて描き直させます。値は動かないので、元に戻す履歴には残りません。
 
 ### アイテムをまたいだ前後関係
 
 YMM4 はアイテムごとに平らな画像を作り、レイヤー順に重ねます。深度を渡す口が無いため、そのままではアイテムをまたいだ前後関係を表現できません。
 
 そこで、自分を描く前に他のアイテムの形を**深度バッファにだけ**埋めます。すると自分の画像には「自分が最前面である画素」しか残らず、どの順に重ねても正しい絵になります。1 枚にまとめないので、レイヤーも不透明度も合成モードもアイテムごとに従来どおり効きます。
+
+YMM4 の「手前に表示」を付けたアイテムは、付けていないアイテムのあとに重なります。両方の種類が混ざるときは、互いの形を埋めません。「手前に表示」どうしの前後は、これまでどおり奥行きで決まります。
 
 プロバイダー側で意識することはありません。`DrawContext3D.ToDrawSettings` を使っていれば、色を書かない設定が自動で伝わります。
 
@@ -1056,6 +1110,10 @@ YMM4 はアイテムごとに平らな画像を作り、レイヤー順に重ね
 | 費用 | 3D アイテムの数の 2 乗に比例する |
 | カメラ系エフェクト | 他アイテムに掛かっている分は追えない。`I3DLocalTransform` で本人に答えてもらう |
 | 厚みのあるもの | YMM4 の拡大は平らな画像への操作なので、奥行き方向の見え方は厳密には一致しない |
+
+YMM4 はアイテムを並列に更新するので、同時に現れた最初の 1 コマでは、描く順番が先のアイテムから見て、ほかのアイテムがまだ用意できていないことがあります。`Output3DRenderer` は足りない相手がいた描画を `SceneWaitlist` に控えておき、相手がそろった時点で同じ画像に 1 回だけ描き直します。基底クラスを通していれば、プラグイン側ですることはありません。
+
+揺れる骨の動きと、ブーリアンの相手の位置は、3D のアイテムが更新されるたびに、`SceneMotion` が画面に出ているぶんをまとめて先に決めます。どのアイテムが先に描いても、影・奥行き・本体が同じ姿になります。
 
 ### Draw は掴む判定のためにもう一度呼ばれる
 
@@ -1085,43 +1143,21 @@ public Animation X { get; } = new(0, -1000000, 1000000);
 
 ```csharp
 [EnumComboBox]
-public LightKind Kind
-{
-    get => kind;
-    set
-    {
-        Set(ref kind, value);
-        OnPropertyChanged(nameof(IsPoint));
-    }
-}
-private LightKind kind = LightKind.Directional;
+public LightKind Kind { get; set => Set(ref field, value, nameof(Kind), nameof(IsPoint)); } = LightKind.Directional;
 
-[Browsable(false)]
-[EditorBrowsable(EditorBrowsableState.Never)]
 public bool IsPoint => Kind == LightKind.Point;
 
 [ShowPropertyEditorWhen(nameof(IsPoint), true)]
 public Animation X { get; } = new(0, -1000000, 1000000);
 ```
 
-`OnPropertyChanged` を忘れると、種類を切り替えても編集欄が開き閉じしません。
+`Set` の後ろには、一緒に知らせるプロパティの名前を並べます。先頭は自分の名前です。忘れると、種類を切り替えても編集欄が開き閉じしません。
 
 **読み込んだファイルの中身で出し分けるときも、同じ書き方です。** 条件を bool のプロパティにして、ファイルを指す欄のセッターから知らせます。`Model3DParameter` は `HasMotion` / `HasBones` / `HasFaces` をこうして作り、動きや揺れ、ボーン・表情の欄を、そのモデルに中身があるときだけ出します。
 
 ```csharp
-public string File
-{
-    get => file;
-    set
-    {
-        Set(ref file, value ?? string.Empty);
+public string File { get; set => Set(ref field, value ?? string.Empty, nameof(File), nameof(HasBones)); } = string.Empty;
 
-        TouchModel();
-    }
-}
-
-[Browsable(false)]
-[EditorBrowsable(EditorBrowsableState.Never)]
 public bool HasBones => Model is { HasBones: true };
 ```
 
@@ -1140,32 +1176,50 @@ private ModelTab ShownTab => Tab switch
 
 ### 自前の編集欄を作る
 
-`PropertyEditorAttribute` を継承すると、そのプロパティの編集欄を自分で作れます。`Create()` で中身を返し、`SetBindings` で値とつなぎ、`ClearBindings` で外します。`IPropertyEditorControl`（`BeginEdit` / `EndEdit`）と `IPropertyEditorControl2`（`SetEditorInfo`）を実装しておくと、中間点や取り消し・やり直しがいつもどおり効きます。
+`EditorAttribute<TControl>` を継承すると、そのプロパティの編集欄を自分で作れます。必要なのは 3 つです。
+
+| クラス | 継承元 | 役割 |
+|---|---|---|
+| 属性 | `EditorAttribute<TControl>` | プロパティに付ける印。ViewModel を作って返す |
+| ViewModel | `EditorViewModel` | 値の読み書き。並びを扱うなら `ListEditorViewModel` |
+| 見た目 | `EditorControl` | XAML |
+
+中間点・元に戻す・複数選択への対応は基底クラスが持っています。
 
 ```csharp
-internal sealed class BonePoseListAttribute : PropertyEditorAttribute
+internal sealed class TagEditorAttribute : EditorAttribute<TagEditor>
 {
-    public BonePoseListAttribute() => PropertyEditorSize = PropertyEditorSize.FullWidth;
+    protected override EditorViewModel CreateViewModel(ItemProperty[] properties) => new TagEditorViewModel(properties);
+}
 
-    public override FrameworkElement Create() => new BonePoseListEditor();
+internal sealed class TagEditorViewModel : EditorViewModel
+{
+    public ICommand ClearCommand { get; }
 
-    public override void SetBindings(
-        FrameworkElement control, object item, object propertyOwner, PropertyInfo propertyInfo)
-    { ... }
+    public string Text => Properties[0].GetValue<string>() ?? string.Empty;
+
+    public TagEditorViewModel(ItemProperty[] properties) : base(properties)
+        => ClearCommand = Command(() => Text.Length > 0, Clear);
+
+    protected override void OnOwnerChanged(string? name)
+    {
+        OnPropertyChanged(nameof(Text));
+        RefreshCommands();
+    }
+
+    private void Clear() => Editing(() =>
+    {
+        foreach (var property in Properties)
+            property.SetValue(string.Empty);
+    });
 }
 ```
 
-中に**いつもの編集欄**（`AnimationSlider` など）を並べたいときは、そのプロパティに付いている属性をそのまま使います。`PropertyEditorAttribute2.SetBindings` に `ItemProperty` を渡すだけで、本体と同じ見た目の編集欄になります。`PropertiesCache` は `new` して使い回せます。
+**値を書くところは `Editing(...)` で囲んでください。** 囲んだぶんが、元に戻すの 1 回になります。`Properties` には選んでいるアイテムの数だけ入っているので、書くときは全部に書きます。
 
-```csharp
-var info = typeof(ModelBonePose).GetProperty(nameof(ModelBonePose.RotationX))!;
-var attribute = cache.GetCustomAttribute<PropertyEditorAttribute2>(info)!;
-var control = attribute.Create();
+`Command(使える条件, 処理)` で作ったコマンドは、`RefreshCommands()` を呼ぶと使えるかどうかを数え直します。
 
-attribute.SetBindings(control, [new ItemProperty(item, pose, info, cache)]);
-```
-
-`PropertiesEditor`（対象の編集欄をまとめて作るコントロール）でも同じことはできますが、**そのままだとグループの見出しが中に入れ子で出ます**。`ParentGroup` を合わせても消えないので、見出しを出したくないときは上のように 1 つずつ並べてください。
+中に**いつもの編集欄**（`AnimationSlider` など）を並べたいときは、XAML にそのまま置き、`BeginEdit` と `EndEdit` を `EditorControl` の `Slider_BeginEdit` / `Slider_EndEdit` につなぎます。
 
 > 横に置く見出しは**上詰め**（`VerticalAlignment.Top`）にしてください。`AnimationSlider` は中間点を打つとその数だけ縦に伸びるので、中央揃えにしていると見出しだけが真ん中に降りてきます。
 
@@ -1193,16 +1247,18 @@ mark.SetResourceReference(Path.DataProperty, GeometryKeys.TrashCanOutline);
 
 **アイテムの位置・拡大率・回転・不透明度は、エフェクトを通す前の `DrawDescription` に載っています。** 置き場所はアイテムの値から直接ではなく、**通し終えた `DrawDescription` から** `ItemPlacement.GetWorldMatrix(DrawDescription)` で作ってください。アイテムの値を直接読むと、途中のエフェクトが足した分が抜け落ちます。
 
-**グループ制御は `DrawDescription` には現れません。** レイヤー範囲に入っているかどうかはタイムラインを見ないと分からないためです。`TimelineGroups.GetTransform(timeline, item, frame, fps)` が、そのアイテムに掛かっているグループ制御をまとめた行列を返すので、置き場所の後ろに掛けてください。
+**グループ制御は `DrawDescription` には現れません。** レイヤー範囲に入っているかどうかはタイムラインを見ないと分からないためです。`GroupLookup.Build(timeline, frame, fps)` の `GetTransform(item)` が、そのアイテムに掛かっているグループ制御をまとめた行列を返すので、置き場所の後ろに掛けてください。
 
 ```csharp
-var world = ItemPlacement.GetWorldMatrix(draw)
-          * TimelineGroups.GetTransform(timeline, item, frame, fps);
+var groups = GroupLookup.Build(timeline, frame, fps);
+var world = ItemPlacement.GetWorldMatrix(draw) * groups.GetTransform(item);
 ```
 
 入れ子になったグループは内側から外側の順に重なります。「同一グループのみ」はグループ番号で絞り込まれ、「画像を合成」を入れたグループは YMM4 が中身を1枚の絵にまとめてから動かすので、ここでは掛かりません。
 
-1 コマの間はグループの顔ぶれも置き場所も変わらないので、**`GroupLookup.Build` で一度だけ数えて持ち回ってください。** アイテムごとに `TimelineGroups.GetTransform` を呼ぶと、そのたびにタイムライン全体を数え直します。
+「親」を選んだアイテムでは、グループ制御の代わりに親の置き場所が返ります。親のボーンを選んでいれば、そのボーンの動きも入ります。
+
+1 コマの間はグループの顔ぶれも置き場所も変わらないので、**`GroupLookup.Build` で一度だけ数えて持ち回ってください。** アイテムごとに `Build` を呼ぶと、そのたびにタイムライン全体を数え直します。
 
 **グループ制御に付けたエフェクトが位置を変えるときは、その中のアイテムを 3D から外して板として扱います。** グループ制御のエフェクトは、その下のアイテムそれぞれに配られ、**アイテム自身のエフェクトを通し終えた後に**掛かります。つまり 3D エフェクトより後ろに置いたのと同じ並びで、出来上がった平らな絵が動かされます。そのまま 3D に置くと、絵は動くのに 3D 空間での居場所が動かず、穴あけと影がずれます。
 
@@ -1278,34 +1334,37 @@ public override void Draw(in Render3DContext render, DrawContext3D item)
 
 `IShapeSource2` は `DrawDescription` を返さないので、**引き伸ばしそのものは止められません**。代わりに、引き伸ばされても困らない絵を渡します。
 
-`Output3DRenderer.Density` が、**後から掛かる倍率**（`ScreenPlacement.HostScale` = 拡大率 × `PerspectiveScale`）を求めます。`Renderer3DTo2D.Render` はその倍率ぶんだけ**多い画素**で 3D を描き、コマンドリストには**もとの大きさの枠に詰めて**記録します。
+`Output3DRenderer.Density` が、**後から掛かる倍率**（`ScreenPlacement.HostScale` = 拡大率 × `PerspectiveScale`）を求めます。`RenderArea.ToGrid` はその倍率ぶんだけ**多い（縮むときは少ない）画素**を割り当てます。`Renderer3DTo2D.Render` はその画素数で 3D を描き、コマンドリストには**もとの大きさの枠に詰めて**記録します。
 
 ```
-絵の枠（画像座標）: width × height          ← 記録される大きさ。変わらない
-描く画素数        : width × density ピクセル ← 中身の細かさ
+描く画素数        : Width × Height               ← 中身の細かさ
+絵の枠（画像座標）: Span = (Width, Height) ÷ Density ← 記録される大きさ
 ```
 
 `ID2D1CommandList` は記録しておいた描画を**あとから本体の変換ごと焼き直す**ので、本体が `density` 倍に引き伸ばしたときに、詰めておいた画素がちょうど 1 対 1 で並びます。細かい縞で測ると、明暗の振れは小さく描いたときの **19%** に対して、詰めて記録すると **100%** 残りました。記録した絵の位置と大きさは、濃さを変えても動きません。
 
-ビューポートだけを画素数に合わせ、**射影行列は変えません**。`ImageProjection.Compose` に渡すのは画像座標の `width` / `height` のままです。NDC は正規化されているので、これで中身の細かさだけが上がります。
+深度・仕上げ・ピントのぼかし・すき間の暗さに使う作業用の画像は、`RenderCanvasPool` がアイテムの間で使い回します。描き終わった絵だけがアイテムごとに残ります。
+
+ビューポートは画素数に、**射影行列は絵の枠に**合わせます。`ImageProjection.Compose` は `RenderArea` の `Origin` と `Span` だけを見ます。NDC は正規化されているので、これで中身の細かさだけが上がります。
 
 ```csharp
-var dense = float.IsFinite(density) ? MathF.Max(density, 1f) : 1f;
-var pixelWidth = Math.Max(1, (int)MathF.Ceiling(width * dense));
+var area = wanted.ToGrid(home, visible, density);
+var projection = ImageProjection.Compose(tangentToImage, area);
 
-surface.Resize(ymmDevices, d2dContext, pixelWidth, pixelHeight);
-context.RSSetViewport(new Viewport(0, 0, pixelWidth, pixelHeight));
+context.RSSetViewport(new Viewport(0, 0, area.Width, area.Height));
 ```
 
 記録のほうは `Renderer3DTo2D.BuildPacked` です。**行き先は画像座標の枠、切り取る元は画素の数**で渡します。
 
 ```csharp
+var far = area.Origin + area.Span;
+
 deviceContext.DrawBitmap(
     bitmap,
-    new RawRectF(offset.X, offset.Y, offset.X + span.X, offset.Y + span.Y),
+    new RawRectF(area.Origin.X, area.Origin.Y, far.X, far.Y),
     1f,
     InterpolationMode.Linear,
-    new RawRectF(0, 0, pixelWidth, pixelHeight),
+    new RawRectF(0, 0, area.Width, area.Height),
     null);
 ```
 
@@ -1313,4 +1372,14 @@ deviceContext.DrawBitmap(
 
 この手当ては `hostAppliesPlacement` の有無にかかわらず入ります。映像エフェクトでは `ScreenPlacement` が素のままなので倍率は 1 で、これまでどおりの画素数です。グループ制御の拡大が掛かっているときだけ、そのぶん濃くなります。
 
-**このおかげで、パラメータに「奥行き」のような自前の前後移動は要りません。** アイテムの Z だけで、位置・遠近・前後関係・細かさのすべてが揃います。
+#### 画素の並びをアイテムの位置にそろえる
+
+絵の枠は中身に合わせて毎コマ変わります。枠の角をそのまま画素の角にすると、腕を動かしただけで枠がずれ、**動いていない足元の輪郭まで 1 画素未満で震えます。**
+
+`RenderArea.ToGrid` は、画素の角を `home`（アイテムの位置が写る所）にそろえます。アイテムが止まっていれば画素の並びも動きません。アイテムが動けば並びも一緒に動くので、ゆっくり動かしても輪郭が 1 画素ずつ跳ねません。
+
+枠の左や上が画面の端で切られているときは、切った所をそのまま角にします。画面いっぱいに描くものは、画面の角にそろえます。
+
+#### 前後移動はアイテムの Z に任せる
+
+**ここまでの手当てがあるので、パラメータに「奥行き」のような自前の前後移動は要りません。** アイテムの Z だけで、位置・遠近・前後関係・細かさのすべてが揃います。

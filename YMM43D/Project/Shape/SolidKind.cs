@@ -23,7 +23,7 @@ namespace YMM43D.Project.Shape
         [Display(Name = "二十面体", Description = "正三角形20枚")]
         Icosahedron,
 
-        [Display(Name = "球", Description = "分割の細かさで滑らかさが決まります")]
+        [Display(Name = "球", Description = "分割数で滑らかさが決まります")]
         Sphere,
 
         [Display(Name = "円柱", Description = "色は 側面・上面・底面 の順です")]
@@ -34,9 +34,6 @@ namespace YMM43D.Project.Shape
 
         [Display(Name = "ドーナツ", Description = "太さで穴の大きさが決まります")]
         Torus,
-
-        [Display(Name = "自由な形", Description = "下書きの点をつないだ形から立体を作り、3Dプレビューで点を掴んで動かせます")]
-        Custom,
     }
 
     public static class Solids

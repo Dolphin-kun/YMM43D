@@ -10,10 +10,6 @@ namespace YMM43D.Graphics
 {
     public sealed class AmbientOcclusion : IDisposable
     {
-        public const int Slot = 10;
-        public const int SamplerSlot = 2;
-
-        private const string Shader = "Occlusion.hlsl";
 
         private static readonly DeviceResourceCache<Shaders> shared = new(device => new Shaders(device));
         private static readonly ID3D11ShaderResourceView[] Unbound = [null!, null!];
@@ -159,9 +155,9 @@ namespace YMM43D.Graphics
             {
                 var assembly = typeof(AmbientOcclusion).Assembly;
 
-                Vertex = device.CreateVertexShader(ShaderLibrary.Compile(assembly, Shader, "VSMain", "vs_5_0"));
-                Gather = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSGather", "ps_5_0"));
-                Smooth = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSSmooth", "ps_5_0"));
+                Vertex = device.CreateVertexShader(ShaderLibrary.Load(assembly, "OcclusionVertex"));
+                Gather = device.CreatePixelShader(ShaderLibrary.Load(assembly, "OcclusionGather"));
+                Smooth = device.CreatePixelShader(ShaderLibrary.Load(assembly, "OcclusionSmooth"));
                 Constants = D3D11Buffers.CreateConstantBuffer<OcclusionConstants>(device);
             }
 

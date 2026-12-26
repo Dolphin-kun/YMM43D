@@ -11,10 +11,18 @@ namespace YMM43D.Commons
             return toScreen * placement.ToImageSpace();
         }
 
-        public static Matrix4x4 Compose(in Matrix3x2 tangentToImage, Vector2 imageOrigin, int width, int height)
+        public static Vector2 Project(Vector3 point, in Matrix4x4 view, in Matrix3x2 tangentToImage)
         {
-            var toNdc = Matrix3x2.CreateTranslation(-imageOrigin)
-                      * Matrix3x2.CreateScale(2f / width, -2f / height)
+            var seen = Vector3.Transform(point, view);
+
+            return Vector2.Transform(new Vector2(seen.X, seen.Y) / MathF.Max(-seen.Z, SceneProjection.NearPlane), tangentToImage);
+        }
+
+        public static Matrix4x4 Compose(in Matrix3x2 tangentToImage, in RenderArea area)
+        {
+            var span = area.Span;
+            var toNdc = Matrix3x2.CreateTranslation(-area.Origin)
+                      * Matrix3x2.CreateScale(2f / span.X, -2f / span.Y)
                       * Matrix3x2.CreateTranslation(-1f, 1f);
 
             return SceneProjection.GetTangentProjection() * Lift(tangentToImage * toNdc);

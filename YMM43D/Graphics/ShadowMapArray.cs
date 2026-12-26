@@ -10,8 +10,6 @@ namespace YMM43D.Graphics
 {
     public sealed class ShadowMapArray : IDisposable
     {
-        public const int Slot = 2;
-        public const int SamplerSlot = 1;
         public const int DefaultSize = 1024;
         public const int MinSize = 256;
         public const int MaxSize = 4096;
@@ -89,11 +87,11 @@ namespace YMM43D.Graphics
 
         public void Bind(ID3D11DeviceContext context)
         {
-            context.PSSetShaderResource(Slot, View);
-            context.PSSetSampler(SamplerSlot, Sampler);
+            context.PSSetShaderResource(ShaderSlots.ShadowMaps, View);
+            context.PSSetSampler(ShaderSlots.ShadowSampler, Sampler);
         }
 
-        public static void Unbind(ID3D11DeviceContext context) => context.PSSetShaderResource(Slot, null!);
+        public static void Unbind(ID3D11DeviceContext context) => context.PSSetShaderResource(ShaderSlots.ShadowMaps, null!);
 
         public void Dispose() => disposer.Dispose();
 

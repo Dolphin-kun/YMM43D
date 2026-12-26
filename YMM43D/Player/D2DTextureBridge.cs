@@ -4,7 +4,6 @@ using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using YMM43D.Commons;
-using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 
 namespace YMM43D.Player
@@ -101,7 +100,7 @@ namespace YMM43D.Player
                 try
                 {
                     pair ??= cache[key] = new TexturePair(new SharedItemTexture(targetDevice, ymmDevices, deviceContext, width, height));
-                    texture = pair.Next(YMM43DSettings.Default.UsesDoubleBuffer, () => new SharedItemTexture(targetDevice, ymmDevices, deviceContext, width, height));
+                    texture = pair.Next(() => new SharedItemTexture(targetDevice, ymmDevices, deviceContext, width, height));
                 }
                 catch
                 {
@@ -122,17 +121,8 @@ namespace YMM43D.Player
 
             public bool Matches(int width, int height, ID3D11Device ymmDevice) => first.Matches(width, height, ymmDevice) && (second?.Matches(width, height, ymmDevice) ?? true);
 
-            public SharedItemTexture Next(bool doubles, Func<SharedItemTexture> make)
+            public SharedItemTexture Next(Func<SharedItemTexture> make)
             {
-                if (!doubles)
-                {
-                    second?.Dispose();
-                    second = null;
-                    usesSecond = false;
-
-                    return first;
-                }
-
                 usesSecond = !usesSecond;
 
                 return usesSecond ? second ??= make() : first;

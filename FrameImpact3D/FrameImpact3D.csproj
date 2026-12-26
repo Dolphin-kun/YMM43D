@@ -7,7 +7,7 @@
 		<UseWPF>true</UseWPF>
 		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-		<Version>3.2.0</Version>
+		<Version>3.3.0</Version>
 
 		<RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</RepoRoot>
 		<PathMap>$(RepoRoot)=.</PathMap>
@@ -19,8 +19,16 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="Shaders\**\*.hlsl" />
-		<EmbeddedResource Include="Shaders\**\*.hlsli" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactFlashPixel.cso" Link="Shaders\ImpactFlashPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactFlashVertex.cso" Link="Shaders\ImpactFlashVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactFramePixel.cso" Link="Shaders\ImpactFramePixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactFrameVertex.cso" Link="Shaders\ImpactFrameVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactLinesPixel.cso" Link="Shaders\ImpactLinesPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactLinesVertex.cso" Link="Shaders\ImpactLinesVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactRingPixel.cso" Link="Shaders\ImpactRingPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactRingVertex.cso" Link="Shaders\ImpactRingVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactSparksPixel.cso" Link="Shaders\ImpactSparksPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ImpactSparksVertex.cso" Link="Shaders\ImpactSparksVertex.cso" />
 	</ItemGroup>
 
 	<ItemGroup>

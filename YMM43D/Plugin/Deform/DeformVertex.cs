@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 
-namespace YMM43D.Plugin
+namespace YMM43D.Plugin.Deform
 {
     [StructLayout(LayoutKind.Sequential)]
     public struct DeformVertex(Vector3 position, Vector2 texCoord, Vector3 piece)

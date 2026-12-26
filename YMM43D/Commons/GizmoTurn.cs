@@ -16,15 +16,5 @@ namespace YMM43D.Commons
 
             return start * Matrix4x4.CreateFromAxisAngle(axis, radians);
         }
-
-        public static float Measure(in PickRay ray, in Vector3 origin, in Vector3 axis, in Vector3 right, in Vector3 up)
-        {
-            if (ray.IntersectPlane(origin, axis) is not { } hit)
-                return float.NaN;
-
-            var offset = hit - origin;
-
-            return MathF.Atan2(Vector3.Dot(offset, up), Vector3.Dot(offset, right));
-        }
     }
 }

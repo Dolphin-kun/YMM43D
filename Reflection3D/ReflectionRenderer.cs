@@ -22,7 +22,7 @@ namespace Reflection3D
         private const float CubeBlurLevels = 4f;
 
         private readonly RenderPipeline<TransformConstants> overlay
-            = new(device, ReflectorVertex.InputElements, new ShaderMaterial(device, typeof(ReflectionRenderer).Assembly, "Reflection3D.hlsl"));
+            = new(device, ReflectorVertex.InputElements, new ShaderMaterial(device, typeof(ReflectionRenderer).Assembly, "Reflection3DVertex", "Reflection3DPixel"));
         private readonly ReflectionTargets planar = new(device, ReflectionConstants.PlaneSlots);
         private readonly ReflectionTargets cube = new(device, MirrorCamera.FaceCount);
 
@@ -34,7 +34,6 @@ namespace Reflection3D
             in Matrix4x4 world,
             ID3D11ShaderResourceView? mask,
             float opacity,
-            bool alwaysOnTop,
             in ReflectionLook look,
             IReadOnlyCollection<object?> selves)
         {
@@ -104,6 +103,7 @@ namespace Reflection3D
 
             constants.Viewport = new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height);
             constants.PlanarScale = new Vector4(planarWidth / (float)Math.Max(planar.Width, 1), planarHeight / (float)Math.Max(planar.Height, 1), 0f, 0f);
+            constants.LocalEye = new Vector4(Vector3.Transform(camera, inverse), 1f);
             constants.Look = new Vector4(look.Strength, look.Fresnel, look.Blur * PlanarBlurLevels, look.Blur * CubeBlurLevels);
             constants.Options = new Vector4(look.Reach, mask is null ? 0f : 1f, shape.IsOpen ? 1f : 0f, hasCube ? 1f : 0f);
             constants.Ripple = new Vector4(look.RippleAmount, look.RippleScale, look.RipplePhase, 0f);
@@ -115,8 +115,6 @@ namespace Reflection3D
             {
                 Blend = BlendMode.Normal,
                 SkipDepthWrite = true,
-                LiftsLines = true,
-                IgnoreDepth = alwaysOnTop,
                 Texture = mask,
                 Sampler = states.LinearSampler,
             };

@@ -10,10 +10,6 @@ namespace YMM43D.PreviewTool.Rendering
 {
     internal sealed class AxisIndicatorRenderer : IDisposable
     {
-        private static readonly Color4 AxisXColor = new(1f, 0.3f, 0.35f, 1f);
-        private static readonly Color4 AxisYColor = new(0.45f, 0.9f, 0.35f, 1f);
-        private static readonly Color4 AxisZColor = new(0.35f, 0.6f, 1f, 1f);
-
         private const float PositiveArm = 1f;
 
         private const float NegativeArm = 0.45f;
@@ -80,8 +76,11 @@ namespace YMM43D.PreviewTool.Rendering
 
             render.Context.RSSetViewport(new Viewport(lastOrigin.X * pixelScale, lastOrigin.Y * pixelScale, lastSize * pixelScale, lastSize * pixelScale));
 
-            foreach (var mesh in shared.Axes)
-                shared.Pipeline.Draw(render.Context, TransformConstants.CreateUnlit(transform, 1f), settings, mesh);
+            foreach (var (_, line, cap) in shared.Axes.OrderByDescending(shown => Vector4.Transform(shown.Axis, transform).Z))
+            {
+                shared.Lines.Draw(render.Context, TransformConstants.CreateUnlit(transform, 1f), settings, line);
+                shared.Dots.Draw(render.Context, Dot.Constants(transform, CapRadius / ViewSize * lastSize, new Vector2(lastSize)), settings, cap);
+            }
 
             render.Context.RSSetViewport(new Viewport(0, 0, width * pixelScale, height * pixelScale));
         }
@@ -112,60 +111,34 @@ namespace YMM43D.PreviewTool.Rendering
             return found;
         }
 
-        private static Vector3[] BuildAxis(Vector3 axis)
-        {
-            List<Vector3> points =
-            [
-                -axis * NegativeArm, axis * PositiveArm,
-            ];
-
-            points.AddRange(BuildCap(axis * PositiveArm));
-
-            return [.. points];
-        }
-
-        private static IEnumerable<Vector3> BuildCap(Vector3 center)
-        {
-            Vector3[] tips =
-            [
-                new(CapRadius, 0f, 0f), new(-CapRadius, 0f, 0f),
-                new(0f, CapRadius, 0f), new(0f, -CapRadius, 0f),
-                new(0f, 0f, CapRadius), new(0f, 0f, -CapRadius),
-            ];
-
-            for (var i = 0; i < tips.Length; i++)
-            {
-                for (var j = i + 1; j < tips.Length; j++)
-                {
-                    if (tips[i] == -tips[j])
-                        continue;
-
-                    yield return center + tips[i];
-                    yield return center + tips[j];
-                }
-            }
-        }
-
         public void Dispose() => resources.Dispose();
 
         private sealed class IndicatorResources(ID3D11Device device) : IDisposable
         {
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new RenderPipeline<TransformConstants>(
-                    device, Vertex.InputElements, new VertexColorMaterial(device));
+            public RenderPipeline<TransformConstants> Lines { get; } = new(device, Vertex.InputElements, new VertexColorMaterial(device));
 
-            public LineMesh[] Axes { get; } =
-                [
-                    new LineMesh(device, BuildAxis(Vector3.UnitX), AxisXColor),
-                    new LineMesh(device, BuildAxis(Vector3.UnitY), AxisYColor),
-                    new LineMesh(device, BuildAxis(Vector3.UnitZ), AxisZColor),
-                ];
+            public RenderPipeline<TransformConstants> Dots { get; } = new(device, Vertex.InputElements, new DotMaterial(device));
+
+            public (Vector3 Axis, LineMesh Line, FillMesh Cap)[] Axes { get; } =
+            [
+                Build(device, Vector3.UnitX, AxisColors.X),
+                Build(device, Vector3.UnitY, AxisColors.Y),
+                Build(device, Vector3.UnitZ, AxisColors.Z),
+            ];
+
+            private static (Vector3 Axis, LineMesh Line, FillMesh Cap) Build(ID3D11Device device, Vector3 axis, Color4 color)
+                => (axis, new LineMesh(device, [-axis * NegativeArm, axis * PositiveArm], color), Dot.At(device, axis * PositiveArm, color));
 
             public void Dispose()
             {
-                foreach (var mesh in Axes)
-                    mesh.Dispose();
+                foreach (var (_, line, cap) in Axes)
+                {
+                    line.Dispose();
+                    cap.Dispose();
+                }
 
-                Pipeline.Dispose();
+                Lines.Dispose();
+                Dots.Dispose();
             }
         }
     }

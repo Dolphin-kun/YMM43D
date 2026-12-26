@@ -1,7 +1,6 @@
 ﻿using System.Numerics;
 using YMM43D.Commons;
 using YMM43D.Plugin;
-using YMM43D.Project.Shape;
 using YukkuriMovieMaker.Project;
 using YukkuriMovieMaker.Project.Items;
 
@@ -25,6 +24,8 @@ namespace YMM43D.Player
         }
 
         public bool IsEmpty => groups is null || groups.Length == 0;
+
+        internal IReadOnlyList<IVideoItem> Alive => alive ?? [];
 
         public static GroupLookup Build(Timeline? timeline, int frame, int fps)
         {
@@ -50,6 +51,18 @@ namespace YMM43D.Player
             return new GroupLookup(found?.ToArray(), [.. alive], frame, fps);
         }
 
+        internal FrameContext TimeOf(IItem item) => FrameContext.ForItem(item, frame, fps);
+
+        internal int DepthOf(IItem item)
+        {
+            var depth = 0;
+
+            for (var parent = ParentOf(item); parent is not null && depth < MaxParentDepth; parent = ParentOf(parent))
+                depth++;
+
+            return depth;
+        }
+
         public Matrix4x4 GetTransform(IItem item) => GetTransform(item, 0);
 
         private Matrix4x4 GetTransform(IItem item, int depth)
@@ -67,30 +80,22 @@ namespace YMM43D.Player
 
         private Matrix4x4 ParentMatrix(IVideoItem parent, int depth)
         {
-            var time = FrameContext.ForItem(parent, frame, fps);
-            var turn = parent is ShapeItem { ShapeParameter: ShapeParameter3DBase shape } ? shape.GetTurn(time) : Matrix4x4.Identity;
+            var time = TimeOf(parent);
+            var turn = parent is ShapeItem { ShapeParameter: ShapeParameter3DBase shape } ? shape.GetTurn(time) : BoneSources.Of(parent)?.GetTurn(time) ?? Matrix4x4.Identity;
 
             return turn * ItemPlacement.GetWorldMatrix(parent, time) * GetTransform(parent, depth);
         }
 
         private Matrix4x4 BoneOf(IItem child, IVideoItem parent)
         {
-            if (child is not ShapeItem { ShapeParameter: ShapeParameter3DBase { ParentBone.Length: > 0 } shape }
-                || parent is not ShapeItem { ShapeParameter: Shape3DParameter owner })
-            {
+            if (child is not ShapeItem { ShapeParameter: ShapeParameter3DBase { ParentBone.Length: > 0 } shape })
                 return Matrix4x4.Identity;
-            }
 
-            return owner.BoneShift(shape.ParentBone, FrameContext.ForItem(parent, frame, fps)) ?? Matrix4x4.Identity;
+            return BoneSources.Of(parent)?.ShiftOf(shape.ParentBone, TimeOf(parent)) ?? Matrix4x4.Identity;
         }
 
         private IVideoItem? ParentOf(IItem item)
-        {
-            if (alive is null || item is not ShapeItem { ShapeParameter: ShapeParameter3DBase { HasParent: true } shape })
-                return null;
-
-            return ItemLookup.Find(alive, shape.ParentId, item, frame);
-        }
+            => item is ShapeItem { ShapeParameter: ShapeParameter3DBase { HasParent: true } shape } ? ItemLookup.Find(Alive, shape.ParentId, item) : null;
 
         public IReadOnlyList<GroupItem> GetGroups(IItem item)
         {

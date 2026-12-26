@@ -1,15 +1,11 @@
-using System.ComponentModel.DataAnnotations;
 using System.Numerics;
 using YMM43D.Commons;
 using YukkuriMovieMaker.Commons;
-using YukkuriMovieMaker.Controls;
 
 namespace YMM43D.Project.Model
 {
     public class ModelBonePose : Animatable
     {
-        internal const string Group = "ボーン";
-
         public string Name
         {
             get => name;
@@ -23,37 +19,69 @@ namespace YMM43D.Project.Model
         }
         private string name = string.Empty;
 
-        [Display(GroupName = Group, Name = "回転X", Description = "ボーン自身の X 軸まわりの回転")]
-        [AnimationSlider("F1", "°", -180, 180)]
         public Animation RotationX { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Group, Name = "回転Y", Description = "ボーン自身の Y 軸まわりの回転")]
-        [AnimationSlider("F1", "°", -180, 180)]
         public Animation RotationY { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Group, Name = "回転Z", Description = "ボーン自身の Z 軸まわりの回転")]
-        [AnimationSlider("F1", "°", -180, 180)]
         public Animation RotationZ { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Group, Name = "揺らす", Description = "このボーンから下を揺らします")]
-        [ToggleSlider]
+        public Animation MoveX { get; } = new(0, -100000, 100000);
+
+        public Animation MoveY { get; } = new(0, -100000, 100000);
+
+        public Animation MoveZ { get; } = new(0, -100000, 100000);
+
         public bool Swings { get; set => Set(ref field, value); }
+
+        public bool TurnsLegs { get; set => Set(ref field, value); }
 
         public ModelBonePose()
         {
         }
 
-        public ModelBonePose(string name) => this.name = name;
+        public ModelBonePose(string name)
+        {
+            this.name = name;
+            TurnsLegs = true;
+        }
 
-        internal Matrix4x4 GetRotation(in FrameContext time) => Rotation3D.ForObject(RotationX.GetFloat(time), RotationY.GetFloat(time), RotationZ.GetFloat(time));
+        private Animation[] Turns => [RotationX, RotationY, RotationZ];
 
-        internal bool IsUntouched => !Swings && Untouched(RotationX) && Untouched(RotationY) && Untouched(RotationZ);
+        private Animation[] Moves => [MoveX, MoveY, MoveZ];
 
-        private static bool Untouched(Animation animation) => animation.Values.Count == 1 && animation.Values[0].Value == 0;
+        internal Matrix4x4 GetRotation(in FrameContext time)
+        {
+            var turn = GetTurn(time);
 
-        internal bool IsStill(in FrameContext time)
-            => RotationX.GetFloat(time) == 0f && RotationY.GetFloat(time) == 0f && RotationZ.GetFloat(time) == 0f;
+            return Rotation3D.ForObject(turn.X, turn.Y, turn.Z);
+        }
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [RotationX, RotationY, RotationZ];
+        internal Vector3 GetTurn(in FrameContext time) => new(RotationX.GetFloat(time), RotationY.GetFloat(time), RotationZ.GetFloat(time));
+
+        internal Vector3 GetMove(in FrameContext time) => new(MoveX.GetFloat(time), MoveY.GetFloat(time), MoveZ.GetFloat(time));
+
+        internal BoneValues ValuesAt(in FrameContext time) => new(GetTurn(time), GetMove(time), TurnsLegs);
+
+        internal void Reset()
+        {
+            foreach (var value in Turns.Concat(Moves))
+                value.Reset();
+
+            TurnsLegs = true;
+        }
+
+        internal bool IsUntouched => !Swings && TurnsLegs && Turns.Concat(Moves).All(value => value.Values.Count == 1 && value.Values[0].Value == 0);
+
+        internal ModelBonePose Copied(string name)
+        {
+            var made = new ModelBonePose(name) { Swings = Swings, TurnsLegs = TurnsLegs };
+
+            foreach (var (onto, from) in made.Turns.Concat(made.Moves).Zip(Turns.Concat(Moves)))
+                onto.CopyFrom(from);
+
+            return made;
+        }
+
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [RotationX, RotationY, RotationZ, MoveX, MoveY, MoveZ];
     }
 }

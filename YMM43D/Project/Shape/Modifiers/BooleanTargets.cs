@@ -1,51 +1,39 @@
+using System.Collections.Concurrent;
 using System.Numerics;
-using YMM43D.Commons;
 using YMM43D.Player;
-using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Project.Items;
 
 namespace YMM43D.Project.Shape.Modifiers
 {
     internal static class BooleanTargets
     {
-        public static Func<string, int, BooleanTarget?>? Resolve(TimelineItemSourceDescription description, Shape3DParameter self)
+        public static Func<string, int, BooleanTarget?>? Resolve(GroupLookup groups, IVideoItem owner, Shape3DParameter self)
         {
-            if (TimelineLookup.Find(description) is not { Items: { } items } timeline || SceneDepthCollector.FindOwner(description) is not { } owner)
+            if (!Matrix4x4.Invert(Place(owner, self), out var back))
                 return null;
 
-            var frame = description.TimelinePosition.Frame;
-            var fps = description.FPS;
-            var groups = GroupLookup.Build(timeline, frame, fps);
-            var ownerTime = FrameContext.ForItem(owner, frame, fps);
-            var selfWorld = self.GetLocalMatrix(ownerTime) * ItemPlacement.GetWorldMatrix(owner, ownerTime) * groups.GetTransform(owner);
+            var found = new ConcurrentDictionary<(string Id, int Layer), BooleanTarget?>();
 
-            if (!Matrix4x4.Invert(selfWorld, out var back))
-                return null;
+            return (id, layer) => found.GetOrAdd((id, layer), Find);
 
-            var found = new Dictionary<(string, int), BooleanTarget?>();
-
-            return (id, layer) =>
+            BooleanTarget? Find((string Id, int Layer) key)
             {
-                if (found.TryGetValue((id, layer), out var known))
-                    return known;
+                var picked = key.Id.Length > 0
+                    ? ItemLookup.Find(groups.Alive, key.Id, owner)
+                    : groups.Alive.FirstOrDefault(item => key.Layer > 0 && item.Layer == key.Layer);
 
-                BooleanTarget? target = null;
-                var picked = id.Length > 0
-                    ? ItemLookup.Find(items, id, owner, frame)
-                    : items.OfType<IVideoItem>().FirstOrDefault(item => layer > 0 && item.Layer == layer && FrameContext.IsAlive(item, frame));
+                if (picked is not ShapeItem { ShapeParameter: Shape3DParameter other } item || ReferenceEquals(other, self))
+                    return null;
 
-                if (picked is ShapeItem { ShapeParameter: Shape3DParameter other } item && !ReferenceEquals(other, self))
-                {
-                    var time = FrameContext.ForItem(item, frame, fps);
-                    var world = other.GetLocalMatrix(time) * ItemPlacement.GetWorldMatrix(item, time) * groups.GetTransform(item);
+                return new BooleanTarget(other.BareMesh(groups.TimeOf(item)), Place(item, other) * back);
+            }
 
-                    target = new BooleanTarget(other.BareMesh(time), world * back);
-                }
+            Matrix4x4 Place(IVideoItem item, Shape3DParameter shape)
+            {
+                var time = groups.TimeOf(item);
 
-                found[(id, layer)] = target;
-
-                return target;
-            };
+                return shape.GetLocalMatrix(time) * ItemPlacement.GetWorldMatrix(item, time) * groups.GetTransform(item);
+            }
         }
     }
 }

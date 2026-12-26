@@ -1,4 +1,4 @@
-﻿namespace YMM43D.Plugin
+﻿namespace YMM43D.Plugin.Deform
 {
     public readonly record struct DeformGrid(int X, int Y, bool Separated)
     {

@@ -11,6 +11,12 @@ namespace YMM43D.Commons
         public static float GetFloat(this Animation animation, in FrameContext context)
             => (float)animation.GetValue(context.Frame, context.Length, context.Fps);
 
+        public static void Reset(this Animation animation)
+        {
+            foreach (var value in animation.Values)
+                value.Value = animation.DefaultValue;
+        }
+
         public static int SegmentOf(this Animation animation, int frame)
         {
             var index = 0;
@@ -108,7 +114,11 @@ namespace YMM43D.Commons
             }
 
             if (!AnimationTypeEx.IsKeyFrameSupported(animation.AnimationType))
+            {
+                animation.BeginEdit();
                 animation.AnimationType = AnimationType.直線移動;
+                animation.EndEditAsync().AsTask().GetAwaiter().GetResult();
+            }
 
             var index = keyFrames.Frames.IndexOf(frame);
             if (index < 0)

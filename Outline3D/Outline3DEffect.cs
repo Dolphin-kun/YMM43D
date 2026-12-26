@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Brush;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -68,14 +67,12 @@ namespace Outline3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Outline3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [StrokeThickness, Blur, Quality, Smoothness, X, Y, Opacity, Zoom, Rotation, StrokeBrush, CameraSyncAnimation];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), StrokeThickness, Blur, Quality, Smoothness, X, Y, Opacity, Zoom, Rotation, StrokeBrush];
 
         public override IEnumerable<string> GetFiles() => StrokeBrush.GetFiles();
 
         public override void ReplaceFile(string from, string to) => StrokeBrush.ReplaceFile(from, to);
 
         public override IEnumerable<TimelineResource> GetResources() => StrokeBrush.GetResources();
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
     }
 }

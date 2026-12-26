@@ -12,7 +12,6 @@ namespace YMM43D.Project.Sky
 {
     internal sealed class SkyboxSource(IGraphicsDevicesAndContext devices, SkyboxParameter parameter) : Shape3DSourceBase(devices), I3DBackdrop, I3DAtmosphere
     {
-        private const string Shader = "Sky.hlsl";
 
         private readonly DeviceResourceCache<Resources> resources = new(device => new Resources(device));
 
@@ -72,7 +71,7 @@ namespace YMM43D.Project.Sky
 
         private sealed class Resources(ID3D11Device device) : IDisposable
         {
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, new PlaneMesh(device), new ShaderMaterial(device, typeof(SkyboxSource).Assembly, Shader));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, new PlaneMesh(device), new ShaderMaterial(device, typeof(SkyboxSource).Assembly, "SkyVertex", "SkyPixel"));
 
             public void Dispose() => Pipeline.Dispose();
         }

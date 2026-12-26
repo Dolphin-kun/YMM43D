@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace YMM43D.Plugin
+namespace YMM43D.Plugin.Deform
 {
     public static class DeformMath
     {

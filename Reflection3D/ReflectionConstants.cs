@@ -21,6 +21,7 @@ namespace Reflection3D
         public Vector4 Tint;
         public Vector4 Cube;
         public Vector4 PlanarScale;
+        public Vector4 LocalEye;
         public fixed float Slots[ReflectorShape.MaxPlanes];
 
         public void SetPlaneInverse(int slot, in Matrix4x4 matrix)

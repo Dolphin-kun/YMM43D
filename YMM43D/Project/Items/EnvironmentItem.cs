@@ -7,7 +7,6 @@ using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Project.Items;
-using YukkuriMovieMaker.Settings;
 
 namespace YMM43D.Project.Items
 {
@@ -15,7 +14,6 @@ namespace YMM43D.Project.Items
     {
         private const string Ambient = "環境光";
         private const string Fog = "霧";
-        private const string Shade = "影";
         private const string Look = "光の見え方";
 
         private const int AfterGeneral = 100;
@@ -44,15 +42,15 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(HasGround), true)]
         public Animation GroundBrightness { get; } = new(20, 0, 10000);
 
-        [Display(GroupName = Ambient, Name = "すき間の暗さ", Description = "物が接しているところやくぼみの奥に、回り込む光を届きにくくします", Order = AfterGeneral)]
+        [Display(GroupName = Ambient, Name = "遮蔽の強さ", Description = "物が接しているところやくぼみの奥に、回り込む光を届きにくくします", Order = AfterGeneral)]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Occlusion { get; } = new(0, 0, 100);
 
-        [Display(GroupName = Ambient, Name = "すき間の広さ", Description = "どれだけ離れた物までをすき間として数えるか", Order = AfterGeneral)]
+        [Display(GroupName = Ambient, Name = "遮蔽の範囲", Description = "どれだけ離れた物までをすき間として数えるか", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 10, 300)]
         public Animation OcclusionReach { get; } = new(60, 1, 10000);
 
-        [Display(GroupName = Fog, Name = "霧をかける", Description = "遠くのものほど霧の色に溶かします", Order = AfterGeneral)]
+        [Display(GroupName = Fog, Name = "霧", Description = "遠くのものほど霧の色に溶かします", Order = AfterGeneral)]
         [ToggleSlider]
         public bool IsFogEnabled { get; set => Set(ref field, value, nameof(IsFogEnabled), nameof(ShowsFogHeight)); }
 
@@ -67,17 +65,17 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(IsFogEnabled), true)]
         public Animation FogDensity { get; } = new(100, 0, 100);
 
-        [Display(GroupName = Fog, Name = "始まる距離", Description = "カメラからこの距離までは霧がかかりません", Order = AfterGeneral)]
+        [Display(GroupName = Fog, Name = "開始距離", Description = "カメラからこの距離までは霧がかかりません", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 0, 5000)]
         [ShowPropertyEditorWhen(nameof(IsFogEnabled), true)]
         public Animation FogStart { get; } = new(1000, 0, 1000000);
 
-        [Display(GroupName = Fog, Name = "見通し距離", Description = "始まる距離からこれだけ進むと、ほぼ霧の色になります", Order = AfterGeneral)]
+        [Display(GroupName = Fog, Name = "見通し距離", Description = "開始距離からこれだけ進むと、ほぼ霧の色になります", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 100, 10000)]
         [ShowPropertyEditorWhen(nameof(IsFogEnabled), true)]
         public Animation FogEnd { get; } = new(4000, 1, 1000000);
 
-        [Display(GroupName = Fog, Name = "高さで薄く", Description = "低いところほど濃く、高いところほど薄い霧にします", Order = AfterGeneral)]
+        [Display(GroupName = Fog, Name = "高さ減衰", Description = "低いところほど濃く、高いところほど薄い霧にします", Order = AfterGeneral)]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(IsFogEnabled), true)]
         public bool HasFogHeight { get; set => Set(ref field, value, nameof(HasFogHeight), nameof(ShowsFogHeight)); }
@@ -89,7 +87,7 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(ShowsFogHeight), true)]
         public Animation FogBase { get; } = new(0, -1000000, 1000000);
 
-        [Display(GroupName = Fog, Name = "薄くなる幅", Description = "霧の高さからこれだけ上がると、濃さが約 3 分の 1 になります", Order = AfterGeneral)]
+        [Display(GroupName = Fog, Name = "減衰幅", Description = "霧の高さからこれだけ上がると、濃さが約 3 分の 1 になります", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 10, 2000)]
         [ShowPropertyEditorWhen(nameof(ShowsFogHeight), true)]
         public Animation FogThickness { get; } = new(300, 1, 1000000);
@@ -99,17 +97,11 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(IsFogEnabled), true)]
         public Animation FogGlow { get; } = new(0, 0, 1000);
 
-        [Display(GroupName = Shade, Name = "影の細かさ", Description = "影を描く板の解像度", Order = AfterGeneral)]
-        [EnumComboBox]
-        public ShadowQuality ShadowQuality { get; set => Set(ref field, value); } = ShadowQuality.Normal;
-
-        int ISceneEnvironment.ShadowResolution => ShadowQuality.Resolution();
-
         [Display(GroupName = Look, Name = "明るさ", Description = "画面全体の明るさで、上げると強い光ほど白く飛びます", Order = AfterGeneral)]
         [AnimationSlider("F0", "%", 0, 400)]
         public Animation Exposure { get; } = new(100, 0, 10000);
 
-        [Display(GroupName = Look, Name = "白飛びの抑え", Description = "明るすぎるところを真っ白に飛ばさず、なだらかに丸めます", Order = AfterGeneral)]
+        [Display(GroupName = Look, Name = "白飛び抑制", Description = "明るすぎるところを真っ白に飛ばさず、なだらかに丸めます", Order = AfterGeneral)]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Compress { get; } = new(0, 0, 100);
 
@@ -120,6 +112,12 @@ namespace YMM43D.Project.Items
         [Display(GroupName = Look, Name = "ブルーム幅", Description = "にじみ出た光がどこまで広がるか", Order = AfterGeneral)]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation BloomSpread { get; } = new(50, 1, 100);
+
+        [Display(GroupName = Look, Name = "影の解像度", Description = "影を描く板の解像度", Order = AfterGeneral)]
+        [EnumComboBox]
+        public ShadowQuality ShadowQuality { get; set => Set(ref field, value); } = ShadowQuality.Normal;
+
+        int ISceneEnvironment.ShadowResolution => ShadowQuality.Resolution();
 
         public override string Label => "3D環境";
 

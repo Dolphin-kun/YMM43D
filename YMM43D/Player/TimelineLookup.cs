@@ -8,7 +8,7 @@ namespace YMM43D.Player
 {
     public static class TimelineLookup
     {
-        private static readonly ConditionalWeakTable<Timeline, object> Seen = new();
+        private static readonly ConditionalWeakTable<Timeline, object> Seen = [];
         private static readonly object Known = new();
 
         public static Timeline? Find(TimelineSourceDescription description)

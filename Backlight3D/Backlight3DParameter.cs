@@ -5,8 +5,7 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
-using YukkuriMovieMaker.Plugin.Shape;
+using YukkuriMovieMaker.Json;
 using YukkuriMovieMaker.Project;
 
 namespace Backlight3D
@@ -43,7 +42,7 @@ namespace Backlight3D
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation EdgeBlur { get; } = new(40, 0, 100);
 
-        [Display(GroupName = Air, Name = "前に集める", Description = "光源の方を向いたときだけ強く光らせる割合")]
+        [Display(GroupName = Air, Name = "指向性", Description = "光源の方を向いたときだけ強く光らせる割合")]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Forward { get; } = new(70, 0, 100);
 
@@ -51,11 +50,11 @@ namespace Backlight3D
         [AnimationSlider("F0", "%", 0, 200)]
         public Animation Bloom { get; } = new(80, 0, 10000);
 
-        [Display(GroupName = Air, Name = "描く細かさ", Description = "縮めて描いてから広げて軽くします")]
+        [Display(GroupName = Air, Name = "描画解像度", Description = "縮めて描いてから広げて軽くします")]
         [EnumComboBox]
         public BacklightDetail Detail { get; set => Set(ref field, value); } = BacklightDetail.Half;
 
-        [Display(GroupName = Air, Name = "歩数", Description = "空気を何枚に切って描くか")]
+        [Display(GroupName = Air, Name = "サンプル数", Description = "空気を何枚に切って描くか")]
         [TextBoxSlider("F0", "", LeastSlices, 128)]
         [Range(LeastSlices, MostSlices)]
         public int Slices { get; set => Set(ref field, Math.Clamp(value, LeastSlices, MostSlices)); } = 40;
@@ -76,9 +75,6 @@ namespace Backlight3D
         {
         }
 
-        public Vector3 GetSceneRotation(in FrameContext itemTime)
-            => new(RotationX.GetFloat(itemTime), RotationY.GetFloat(itemTime), RotationZ.GetFloat(itemTime));
-
         internal Vector3 GetSize(in FrameContext itemTime)
             => new Vector3(Width.GetFloat(itemTime), Height.GetFloat(itemTime), Depth.GetFloat(itemTime)) * WorldScale.ToWorld(1f);
 
@@ -87,69 +83,29 @@ namespace Backlight3D
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new Backlight3DSource(devices, this);
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [Density, Width, Height, Depth, EdgeBlur, Forward, Bloom, RotationX, RotationY, RotationZ, CameraSyncAnimation, .. PivotAnimatables];
+            => [.. base.GetAnimatables(), Density, Width, Height, Depth, EdgeBlur, Forward, Bloom, RotationX, RotationY, RotationZ];
 
-        public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
-
-        public override IEnumerable<string> CreateShapeItemExoFilter(int keyFrameIndex, ExoOutputDescription desc) => [];
-
-        protected override void LoadSharedData(SharedDataStore store) => store.Load<SharedData>()?.CopyTo(this);
-
-        protected override void SaveSharedData(SharedDataStore store) => store.Save(new SharedData(this));
-
-        private sealed class SharedData
+        protected override void SaveSharedData(SharedDataStore store)
         {
-            public Animation Density { get; } = new(60, 0, 10000);
-            public Animation Width { get; } = new(1600, 1, 1000000);
-            public Animation Height { get; } = new(1200, 1, 1000000);
-            public Animation Depth { get; } = new(1600, 1, 1000000);
-            public Animation EdgeBlur { get; } = new(40, 0, 100);
-            public Animation Forward { get; } = new(70, 0, 100);
-            public Animation Bloom { get; } = new(80, 0, 10000);
-            public Animation RotationX { get; } = new(0, -100000, 100000);
-            public Animation RotationY { get; } = new(0, -100000, 100000);
-            public Animation RotationZ { get; } = new(0, -100000, 100000);
-            public Color Tint { get; } = Colors.White;
-            public int Slices { get; } = 40;
-            public BacklightDetail Detail { get; } = BacklightDetail.Half;
+            base.SaveSharedData(store);
+            store.Save(Json.GetClone(this)!);
+        }
 
-            public SharedData()
-            {
-            }
+        protected override void LoadSharedData(SharedDataStore store)
+        {
+            if (store.Load<Backlight3DParameter>() is { } saved)
+                CopyFrom(saved);
 
-            public SharedData(Backlight3DParameter from)
-            {
-                Density.CopyFrom(from.Density);
-                Width.CopyFrom(from.Width);
-                Height.CopyFrom(from.Height);
-                Depth.CopyFrom(from.Depth);
-                EdgeBlur.CopyFrom(from.EdgeBlur);
-                Forward.CopyFrom(from.Forward);
-                Bloom.CopyFrom(from.Bloom);
-                RotationX.CopyFrom(from.RotationX);
-                RotationY.CopyFrom(from.RotationY);
-                RotationZ.CopyFrom(from.RotationZ);
-                Tint = from.Tint;
-                Slices = from.Slices;
-                Detail = from.Detail;
-            }
+            base.LoadSharedData(store);
+        }
 
-            public void CopyTo(Backlight3DParameter onto)
-            {
-                onto.Density.CopyFrom(Density);
-                onto.Width.CopyFrom(Width);
-                onto.Height.CopyFrom(Height);
-                onto.Depth.CopyFrom(Depth);
-                onto.EdgeBlur.CopyFrom(EdgeBlur);
-                onto.Forward.CopyFrom(Forward);
-                onto.Bloom.CopyFrom(Bloom);
-                onto.RotationX.CopyFrom(RotationX);
-                onto.RotationY.CopyFrom(RotationY);
-                onto.RotationZ.CopyFrom(RotationZ);
-                onto.Tint = Tint;
-                onto.Slices = Slices;
-                onto.Detail = Detail;
-            }
+        private void CopyFrom(Backlight3DParameter saved)
+        {
+            CopyAnimationsFrom(saved);
+
+            Tint = saved.Tint;
+            Slices = saved.Slices;
+            Detail = saved.Detail;
         }
     }
 }

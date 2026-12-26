@@ -4,7 +4,7 @@ using YMM43D.Graphics;
 
 namespace YMM43D.Commons
 {
-    public sealed class DrawContext3D
+    public sealed record DrawContext3D
     {
         public const float SolidAlpha = 0.5f;
         public const float VisibleAlpha = 1f / 512f;
@@ -14,8 +14,6 @@ namespace YMM43D.Commons
         public required float Opacity { get; init; }
 
         public BlendMode Blend { get; init; }
-
-        public bool IsAlwaysOnTop { get; init; }
 
         public bool DepthOnly { get; init; }
 
@@ -32,7 +30,6 @@ namespace YMM43D.Commons
         public DrawSettings ToDrawSettings(FaceCulling culling = FaceCulling.None, ID3D11ShaderResourceView? texture = null) => new()
         {
             Blend = Blend,
-            IgnoreDepth = IsAlwaysOnTop,
             DepthOnly = DepthOnly,
             Culling = culling,
             Texture = texture ?? Texture,

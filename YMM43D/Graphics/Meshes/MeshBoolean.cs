@@ -5,7 +5,6 @@ namespace YMM43D.Graphics.Meshes
     public static class MeshBoolean
     {
         private const float Epsilon = 1e-5f;
-        private const float Weld = 1e-4f;
 
         public static MeshTopology Combined(this MeshTopology mesh, MeshTopology other, BooleanOperation operation)
         {
@@ -15,43 +14,19 @@ namespace YMM43D.Graphics.Meshes
             if (other.Faces.Length == 0)
                 return operation is BooleanOperation.Intersect ? Polygons.ToMesh([], mesh) : mesh;
 
-            var a = new Node(Polygons.From(mesh, false));
-            var b = new Node(Polygons.From(other, true));
+            var own = Polygons.From(mesh, false);
+            var added = Polygons.From(other, true);
+            var ownTree = new Node(own);
+            var addedTree = new Node(added);
 
-            switch (operation)
+            var result = operation switch
             {
-                case BooleanOperation.Union:
-                    a.ClipTo(b);
-                    b.ClipTo(a);
-                    b.Invert();
-                    b.ClipTo(a);
-                    b.Invert();
-                    a.Build(b.All());
-                    break;
+                BooleanOperation.Union => addedTree.Kept(own, false, true, false).Concat(ownTree.Kept(added, false, false, false)),
+                BooleanOperation.Intersect => addedTree.Kept(own, true, false, true).Concat(ownTree.Kept(added, true, true, true)),
+                _ => addedTree.Kept(own, false, false, true).Concat(ownTree.Kept(added, true, true, true).Select(polygon => polygon.Flipped)),
+            };
 
-                case BooleanOperation.Intersect:
-                    a.Invert();
-                    b.ClipTo(a);
-                    b.Invert();
-                    a.ClipTo(b);
-                    b.ClipTo(a);
-                    a.Build(b.All());
-                    a.Invert();
-                    break;
-
-                default:
-                    a.Invert();
-                    a.ClipTo(b);
-                    b.ClipTo(a);
-                    b.Invert();
-                    b.ClipTo(a);
-                    b.Invert();
-                    a.Build(b.All());
-                    a.Invert();
-                    break;
-            }
-
-            return Polygons.ToMesh(a.All(), mesh);
+            return Polygons.ToMesh([.. result], mesh);
         }
 
         private readonly record struct Plane(Vector3 Normal, float W)
@@ -108,7 +83,7 @@ namespace YMM43D.Graphics.Meshes
 
             public static MeshTopology ToMesh(List<Polygon> polygons, MeshTopology source)
             {
-                var places = new Dictionary<(long, long, long), int>();
+                var places = new Dictionary<PointKey, int>();
                 var points = new List<Vector3>();
                 var faces = new List<int[]>();
                 var groups = new List<int>();
@@ -117,7 +92,7 @@ namespace YMM43D.Graphics.Meshes
 
                 int Index(Vector3 point)
                 {
-                    var key = ((long)MathF.Round(point.X / Weld), (long)MathF.Round(point.Y / Weld), (long)MathF.Round(point.Z / Weld));
+                    var key = PointKey.Of(point);
 
                     if (!places.TryGetValue(key, out var index))
                     {
@@ -182,127 +157,130 @@ namespace YMM43D.Graphics.Meshes
 
         private sealed class Node
         {
+            private const int BalancedFrom = 16;
+            private const float MaxShare = 0.75f;
+            private const float MaxGrowth = 1.2f;
+
             private Plane? plane;
             private Node? front;
             private Node? back;
-            private List<Polygon> polygons = [];
+            private bool isDivider;
 
-            public Node(List<Polygon> polygons) => Build(polygons);
+            public Node(List<Polygon> polygons)
+            {
+                var work = new Stack<(Node Node, List<Polygon> List)>([(this, polygons)]);
+
+                while (work.TryPop(out var next))
+                {
+                    var (node, items) = next;
+
+                    if (items.Count == 0)
+                        continue;
+
+                    if (Divided(items) is not var (cut, frontList, backList))
+                    {
+                        cut = items[0].Plane;
+                        (frontList, backList) = ([], []);
+
+                        var coplanar = new List<Polygon>();
+
+                        foreach (var polygon in items.Skip(1))
+                            Split(cut, polygon, coplanar, coplanar, frontList, backList);
+                    }
+                    else
+                    {
+                        node.isDivider = true;
+                    }
+
+                    node.plane = cut;
+
+                    if (frontList.Count > 0)
+                        work.Push((node.front = new Node(), frontList));
+
+                    if (backList.Count > 0)
+                        work.Push((node.back = new Node(), backList));
+                }
+            }
 
             private Node()
             {
             }
 
-            public void Invert()
+            public IEnumerable<Polygon> Kept(List<Polygon> list, bool inside, bool sameInFront, bool oppositeInFront)
             {
-                var stack = new Stack<Node>([this]);
-
-                while (stack.Count > 0)
-                {
-                    var node = stack.Pop();
-
-                    node.polygons = [.. node.polygons.Select(polygon => polygon.Flipped)];
-                    node.plane = node.plane?.Flipped;
-                    (node.front, node.back) = (node.back, node.front);
-
-                    if (node.front is { } f)
-                        stack.Push(f);
-
-                    if (node.back is { } b)
-                        stack.Push(b);
-                }
-            }
-
-            public List<Polygon> Clip(List<Polygon> list)
-            {
-                if (plane is not { } cut)
-                    return [.. list];
-
+                var pieces = new List<Polygon>();
+                var work = new Stack<(Node Node, Polygon Polygon)>();
                 var frontList = new List<Polygon>();
                 var backList = new List<Polygon>();
 
                 foreach (var polygon in list)
-                    Split(cut, polygon, frontList, backList, frontList, backList);
-
-                frontList = front is { } f ? f.Clip(frontList) : frontList;
-                backList = back is { } b ? b.Clip(backList) : [];
-
-                frontList.AddRange(backList);
-
-                return frontList;
-            }
-
-            public void ClipTo(Node other)
-            {
-                var stack = new Stack<Node>([this]);
-
-                while (stack.Count > 0)
                 {
-                    var node = stack.Pop();
+                    var isCut = false;
 
-                    node.polygons = other.Clip(node.polygons);
+                    pieces.Clear();
+                    work.Push((this, polygon));
 
-                    if (node.front is { } f)
-                        stack.Push(f);
-
-                    if (node.back is { } b)
-                        stack.Push(b);
-                }
-            }
-
-            public List<Polygon> All()
-            {
-                var result = new List<Polygon>();
-                var stack = new Stack<Node>([this]);
-
-                while (stack.Count > 0)
-                {
-                    var node = stack.Pop();
-
-                    result.AddRange(node.polygons);
-
-                    if (node.front is { } f)
-                        stack.Push(f);
-
-                    if (node.back is { } b)
-                        stack.Push(b);
-                }
-
-                return result;
-            }
-
-            public void Build(List<Polygon> list)
-            {
-                var work = new Stack<(Node Node, List<Polygon> List)>([(this, list)]);
-
-                while (work.Count > 0)
-                {
-                    var (node, items) = work.Pop();
-
-                    if (items.Count == 0)
-                        continue;
-
-                    var start = 0;
-
-                    if (node.plane is null)
+                    while (work.TryPop(out var next))
                     {
-                        node.plane = items[0].Plane;
-                        node.polygons.Add(items[0]);
-                        start = 1;
+                        var (node, piece) = next;
+
+                        if (node.plane is not { } cut)
+                            continue;
+
+                        frontList.Clear();
+                        backList.Clear();
+                        Split(cut, piece, node.isDivider || !sameInFront ? backList : frontList, node.isDivider || !oppositeInFront ? backList : frontList, frontList, backList);
+
+                        foreach (var one in frontList)
+                            Descend(node.front, one, !inside);
+
+                        foreach (var one in backList)
+                            Descend(node.back, one, inside);
                     }
 
-                    var frontList = new List<Polygon>();
-                    var backList = new List<Polygon>();
+                    if (!isCut)
+                    {
+                        yield return polygon;
+                        continue;
+                    }
 
-                    for (var i = start; i < items.Count; i++)
-                        Split(node.plane.Value, items[i], node.polygons, node.polygons, frontList, backList);
+                    foreach (var piece in pieces)
+                        yield return piece;
 
-                    if (frontList.Count > 0)
-                        work.Push((node.front ??= new Node(), frontList));
-
-                    if (backList.Count > 0)
-                        work.Push((node.back ??= new Node(), backList));
+                    void Descend(Node? child, Polygon piece, bool isWanted)
+                    {
+                        if (child is not null)
+                            work.Push((child, piece));
+                        else if (isWanted)
+                            pieces.Add(piece);
+                        else
+                            isCut = true;
+                    }
                 }
+            }
+
+            private static (Plane Cut, List<Polygon> Front, List<Polygon> Back)? Divided(List<Polygon> items)
+            {
+                if (items.Count < BalancedFrom)
+                    return null;
+
+                var centers = items.ConvertAll(polygon => polygon.Points.Aggregate(Vector3.Zero, (sum, point) => sum + point) / polygon.Points.Length);
+                var size = centers.Aggregate(Vector3.Max) - centers.Aggregate(Vector3.Min);
+                var middle = centers.Aggregate(Vector3.Zero, (sum, center) => sum + center) / centers.Count;
+
+                var axis = size.X >= size.Y && size.X >= size.Z ? Vector3.UnitX : size.Y >= size.Z ? Vector3.UnitY : Vector3.UnitZ;
+                var cut = new Plane(axis, Vector3.Dot(axis, middle));
+                var (frontList, backList) = (new List<Polygon>(), new List<Polygon>());
+
+                foreach (var polygon in items)
+                    Split(cut, polygon, backList, backList, frontList, backList);
+
+                return frontList.Count == 0
+                    || backList.Count == 0
+                    || Math.Max(frontList.Count, backList.Count) > items.Count * MaxShare
+                    || frontList.Count + backList.Count > items.Count * MaxGrowth
+                        ? null
+                        : (cut, frontList, backList);
             }
 
             private static void Split(Plane cut, Polygon polygon, List<Polygon> coplanarFront, List<Polygon> coplanarBack, List<Polygon> frontList, List<Polygon> backList)

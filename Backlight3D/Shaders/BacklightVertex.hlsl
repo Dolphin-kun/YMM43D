@@ -1,6 +1,6 @@
 #include "Backlight.hlsli"
 
-PS_INPUT VSMain(VS_INPUT input)
+PS_INPUT main(VS_INPUT input)
 {
     PS_INPUT output;
 

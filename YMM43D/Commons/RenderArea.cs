@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace YMM43D.Commons
 {
-    public readonly record struct RenderArea(int Width, int Height, Vector2 Origin)
+    public readonly record struct RenderArea(int Width, int Height, Vector2 Origin, float Density = 1f)
     {
         private const float MaxTangent = 64f;
 
@@ -13,11 +13,13 @@ namespace YMM43D.Commons
             (0, 4), (1, 5), (2, 6), (3, 7),
         ];
 
+        public Vector2 Span => new Vector2(Width, Height) / Density;
+
         public float Reach
         {
             get
             {
-                var far = Origin + new Vector2(Width, Height);
+                var far = Origin + Span;
                 var reach = MathF.Max(MathF.Max(MathF.Abs(Origin.X), MathF.Abs(far.X)), MathF.Max(MathF.Abs(Origin.Y), MathF.Abs(far.Y)));
 
                 return float.IsFinite(reach) ? reach : 0f;
@@ -105,6 +107,26 @@ namespace YMM43D.Commons
 
             return new RenderArea(width, height, min);
         }
+
+        public RenderArea ToGrid(Vector2 home, in ImageArea visible, float density)
+        {
+            var phase = new Vector2(
+                Fraction((Origin.X > visible.Min.X ? home.X : Origin.X) * density),
+                Fraction((Origin.Y > visible.Min.Y ? home.Y : Origin.Y) * density));
+
+            var from = Origin * density - phase;
+            var to = from + Span * density;
+            var left = MathF.Floor(from.X);
+            var top = MathF.Floor(from.Y);
+
+            return new RenderArea(
+                (int)(MathF.Ceiling(to.X) - left),
+                (int)(MathF.Ceiling(to.Y) - top),
+                (new Vector2(left, top) + phase) / density,
+                density);
+        }
+
+        private static float Fraction(float value) => value - MathF.Floor(value);
 
         private static float Anchor(float min, float max, float visibleMin, float visibleMax, int size)
         {

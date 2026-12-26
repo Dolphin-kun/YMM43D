@@ -7,7 +7,7 @@ namespace FrameImpact3D
         [Display(Name = "画面全体", Description = "アイテム全体を塗り替える")]
         Whole,
 
-        [Display(Name = "中心のまわり", Description = "中心から半径の内側だけを塗り替える")]
+        [Display(Name = "中心周辺", Description = "中心から半径の内側だけを塗り替える")]
         AroundCenter,
     }
 }

@@ -2,7 +2,9 @@ using System.Numerics;
 using Vortice.Direct3D11;
 using YMM43D.Commons;
 using YukkuriMovieMaker.Commons;
+using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Plugin.Effects;
+using YukkuriMovieMaker.UndoRedo;
 
 namespace YMM43D.Plugin
 {
@@ -10,24 +12,20 @@ namespace YMM43D.Plugin
     {
         private static readonly object UnknownDevices = new();
 
-        private readonly CameraSync cameraSync = new();
         private readonly Lock instanceGate = new();
         private readonly Dictionary<I3DProvider, object> attached = [with(ReferenceEqualityComparer.Instance)];
         private readonly Dictionary<object, Channel> channels = [with(ReferenceEqualityComparer.Instance)];
-        private readonly Dictionary<I3DProvider, (int Layer, int Input)> placedAt = [with(ReferenceEqualityComparer.Instance)];
-
-        protected VideoEffect3DBase()
-        {
-            cameraSync.Changed += () => OnPropertyChanged(nameof(CameraSyncAnimation));
-        }
-
-        public Animation CameraSyncAnimation => cameraSync.Value;
+        private readonly Dictionary<I3DProvider, (int Layer, int Input, int Count)> placedAt = [with(ReferenceEqualityComparer.Instance)];
 
         protected I3DProvider? Processor { get; private set; }
 
         public virtual bool RequiresMappedTexture => false;
 
-        public void TouchCameraSync() => cameraSync.TouchCameraSync();
+        public void TouchCameraSync() => InvokeUndoRedoCommandCreatedEvent(new UndoRedoEventArgs(RedrawRequest.Instance));
+
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [];
+
+        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
 
         protected TProcessor AttachProcessor<TProcessor>(TProcessor processor) where TProcessor : I3DProvider
         {
@@ -81,7 +79,7 @@ namespace YMM43D.Plugin
                     return;
 
                 Processor = processor;
-                placedAt[processor] = (layer, index);
+                placedAt[processor] = (layer, index, count);
 
                 var channel = ChannelFor(key);
                 channel.Latest = processor;
@@ -90,6 +88,28 @@ namespace YMM43D.Plugin
                     channel.Inputs = new I3DProvider?[count];
 
                 channel.Inputs[index] = processor;
+            }
+        }
+
+        internal bool HasArrived(IGraphicsDevicesAndContext devices, int? layer = null)
+        {
+            lock (instanceGate)
+            {
+                var arrived = 0;
+                var wanted = 1;
+
+                foreach (var (processor, place) in placedAt)
+                {
+                    if (!ReferenceEquals(attached[processor], SourceKey.Of(devices)) || (layer is { } at && place.Layer != at))
+                        continue;
+
+                    wanted = Math.Max(wanted, place.Count);
+
+                    if (processor is I3DArrival { HasArrived: true })
+                        arrived++;
+                }
+
+                return arrived >= wanted;
             }
         }
 

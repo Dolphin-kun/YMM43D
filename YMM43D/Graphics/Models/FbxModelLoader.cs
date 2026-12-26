@@ -1,11 +1,13 @@
 using System.IO;
 using System.Numerics;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
     public static class FbxModelLoader
     {
         private const double FbxSecond = 46186158000d;
+        private const float SameBind = 1e-4f;
 
         private readonly record struct FbxCurve(float[] Times, float[] Values, float Fallback)
         {
@@ -41,6 +43,8 @@ namespace YMM43D.Graphics.Models
             }
         }
 
+        private readonly record struct Cluster(long Model, Matrix4x4 Bind, Matrix4x4 Mesh, int[] Points, double[] Weights);
+
         public static ModelData Load(string path)
         {
             var full = Path.GetFullPath(path);
@@ -60,13 +64,14 @@ namespace YMM43D.Graphics.Models
             private readonly Dictionary<long, int> images = [];
             private readonly Dictionary<(long Material, string Slot), int> slotImages = [];
 
+            private readonly NearbyFiles files = new();
             private bool searchedUnity;
             private readonly Dictionary<long, Matrix4x4> worlds = [];
-            private readonly Dictionary<(long Skin, long Model), int> boneOfModel = [];
-            private readonly List<(long Skin, long Model)> boneModels = [];
+            private readonly Dictionary<long, int> boneOfModel = [];
+            private readonly List<long> boneModels = [];
+            private Matrix4x4? firstMesh;
 
             private readonly List<(long Model, int Start, int Count)> loose = [];
-            private readonly Dictionary<long, int> boneOfAnyModel = [];
             private readonly Dictionary<long, int> looseRoots = [];
 
             private readonly Dictionary<string, List<ModelMorphDelta>> shapes = [];
@@ -103,12 +108,6 @@ namespace YMM43D.Graphics.Models
 
             private void HoldLooseParts()
             {
-                for (var i = 0; i < boneModels.Count; i++)
-                    boneOfAnyModel.TryAdd(boneModels[i].Model, i);
-
-                if (loose.Count == 0)
-                    return;
-
                 var held = new Dictionary<long, int>();
 
                 foreach (var (model, start, count) in loose)
@@ -146,14 +145,14 @@ namespace YMM43D.Graphics.Models
 
                 foreach (var (id, node) in objects)
                 {
-                    if (node.Name == "Model" && !boneOfAnyModel.ContainsKey(id))
+                    if (node.Name == "Model" && !boneOfModel.ContainsKey(id))
                         found.Add(id);
                 }
 
                 var at = builder.Bones.Count;
 
                 for (var i = 0; i < found.Count; i++)
-                    boneOfAnyModel[found[i]] = at + i;
+                    boneOfModel[found[i]] = at + i;
 
                 foreach (var id in found)
                 {
@@ -164,11 +163,11 @@ namespace YMM43D.Graphics.Models
 
                     builder.Bones.Add(new ModelBone(
                         PartName(node),
-                        parent != 0 && boneOfAnyModel.TryGetValue(parent, out var holder) ? holder : -1,
+                        parent != 0 && boneOfModel.TryGetValue(parent, out var holder) ? holder : -1,
                         LocalMatrix(node),
                         inverse));
 
-                    looseRoots[id] = boneOfAnyModel[id];
+                    looseRoots[id] = boneOfModel[id];
                 }
             }
 
@@ -184,7 +183,7 @@ namespace YMM43D.Graphics.Models
 
                 while (walk != 0 && depth++ < 64)
                 {
-                    if (boneOfAnyModel.TryGetValue(walk, out var found))
+                    if (boneOfModel.TryGetValue(walk, out var found))
                     {
                         parent = found;
                         break;
@@ -203,7 +202,7 @@ namespace YMM43D.Graphics.Models
                     return -1;
 
                 builder.Bones.Add(new ModelBone(PartName(holder), parent, local, inverse));
-                boneOfAnyModel.TryAdd(model, builder.Bones.Count - 1);
+                boneOfModel.TryAdd(model, builder.Bones.Count - 1);
 
                 if (parent < 0)
                     looseRoots[model] = builder.Bones.Count - 1;
@@ -233,11 +232,7 @@ namespace YMM43D.Graphics.Models
                 var bonesOfModel = new Dictionary<long, List<int>>();
 
                 for (var i = 0; i < boneModels.Count; i++)
-                {
-                    var model = boneModels[i].Model;
-
-                    (bonesOfModel.TryGetValue(model, out var found) ? found : bonesOfModel[model] = []).Add(i);
-                }
+                    (bonesOfModel.TryGetValue(boneModels[i], out var found) ? found : bonesOfModel[boneModels[i]] = []).Add(i);
 
                 foreach (var (model, bone) in looseRoots)
                 {
@@ -444,12 +439,11 @@ namespace YMM43D.Graphics.Models
             {
                 for (var i = 0; i < boneModels.Count; i++)
                 {
-                    var (skin, model) = boneModels[i];
-                    var local = LocalMatrix(objects[model]);
-                    var parent = ParentModelOf(model);
+                    var local = LocalMatrix(objects[boneModels[i]]);
+                    var parent = ParentModelOf(boneModels[i]);
                     var depth = 0;
 
-                    while (parent != 0 && !boneOfModel.ContainsKey((skin, parent)) && depth++ < 64)
+                    while (parent != 0 && !boneOfModel.ContainsKey(parent) && depth++ < 64)
                     {
                         local *= LocalMatrix(objects[parent]);
                         parent = ParentModelOf(parent);
@@ -458,7 +452,7 @@ namespace YMM43D.Graphics.Models
                     builder.Bones[i] = builder.Bones[i] with
                     {
                         Local = local,
-                        Parent = parent != 0 && boneOfModel.TryGetValue((skin, parent), out var bone) ? bone : -1,
+                        Parent = parent != 0 && boneOfModel.TryGetValue(parent, out var bone) ? bone : -1,
                     };
                 }
             }
@@ -627,8 +621,10 @@ namespace YMM43D.Graphics.Models
 
                 var pointCount = positions.Length / 3;
 
-                var influences = ReadSkin(geometry, pointCount, geometric);
-                var placed = influences is null ? world : Matrix4x4.Identity;
+                var clusters = Clusters(geometry, geometric);
+                var fit = FitOf(clusters);
+                var influences = ReadSkin(clusters, pointCount, fit);
+                var placed = influences is null ? world : fit;
                 var from = builder.VertexCount;
 
                 Matrix4x4.Invert(placed, out var inverse);
@@ -716,7 +712,7 @@ namespace YMM43D.Graphics.Models
                         builder.AddTriangle(made[0], made[1], made[2]);
 
                         if (!normals.HasValues)
-                            FillFlatNormal(made[0], made[1], made[2]);
+                            builder.FillFlatNormal(made[0], made[1], made[2]);
                     }
                 }
 
@@ -728,9 +724,6 @@ namespace YMM43D.Graphics.Models
 
             private void ReadShapes(FbxNode geometry, Dictionary<int, List<uint>> madeFrom, in Matrix4x4 placed)
             {
-                Matrix4x4.Invert(placed, out var inverse);
-                var direction = Matrix4x4.Transpose(inverse);
-
                 foreach (var blendId in childrenOf.GetValueOrDefault(geometry.Number(0)) ?? [])
                 {
                     if (objects.GetValueOrDefault(blendId) is not { Name: "Deformer" } blend
@@ -753,7 +746,7 @@ namespace YMM43D.Graphics.Models
                             if (objects.GetValueOrDefault(shapeId) is { Name: "Geometry" } shape
                                 && Subclass(shape) == "Shape")
                             {
-                                AddShape(NameOf(channel), shape, madeFrom, direction);
+                                AddShape(NameOf(channel), shape, madeFrom, placed);
                             }
                         }
                     }
@@ -785,7 +778,7 @@ namespace YMM43D.Graphics.Models
 
             private static int Depth(string name) => name.Count(letter => letter is '.' or '_');
 
-            private void AddShape(string name, FbxNode shape, Dictionary<int, List<uint>> madeFrom, in Matrix4x4 direction)
+            private void AddShape(string name, FbxNode shape, Dictionary<int, List<uint>> madeFrom, in Matrix4x4 placed)
             {
                 var points = shape.IntegersOf("Indexes");
                 var offsets = shape.DoublesOf("Vertices");
@@ -806,7 +799,7 @@ namespace YMM43D.Graphics.Models
 
                     var offset = Vector3.TransformNormal(
                         new Vector3((float)offsets[i * 3], (float)offsets[i * 3 + 1], (float)offsets[i * 3 + 2]),
-                        direction);
+                        placed);
 
                     if (offset.LengthSquared() < ModelBuilder.MorphThreshold * ModelBuilder.MorphThreshold)
                         continue;
@@ -829,9 +822,9 @@ namespace YMM43D.Graphics.Models
                 }
             }
 
-            private ModelInfluence[]? ReadSkin(FbxNode geometry, int pointCount, Matrix4x4 geometric)
+            private Cluster[] Clusters(FbxNode geometry, in Matrix4x4 geometric)
             {
-                List<(int Bone, float Weight)>[]? lists = null;
+                var found = new List<Cluster>();
 
                 foreach (var skinId in childrenOf.GetValueOrDefault(geometry.Number(0)) ?? [])
                 {
@@ -840,34 +833,61 @@ namespace YMM43D.Graphics.Models
 
                     foreach (var clusterId in childrenOf.GetValueOrDefault(skinId) ?? [])
                     {
-                        if (objects.GetValueOrDefault(clusterId) is not { Name: "Deformer" } cluster
-                            || Subclass(cluster) != "Cluster")
-                        {
-                            continue;
-                        }
-
-                        var indexes = cluster.IntegersOf("Indexes");
-                        var weights = cluster.DoublesOf("Weights");
-
-                        if (indexes.Length == 0 || BoneOf(cluster, clusterId, skinId, geometric) is not { } bone)
+                        if (objects.GetValueOrDefault(clusterId) is not { Name: "Deformer" } cluster || Subclass(cluster) != "Cluster")
                             continue;
 
-                        lists ??= new List<(int, float)>[pointCount];
+                        var points = cluster.IntegersOf("Indexes");
+                        var model = (childrenOf.GetValueOrDefault(clusterId) ?? []).Find(child => objects.GetValueOrDefault(child) is { Name: "Model" });
+                        var bind = geometric * Matrix(cluster.DoublesOf("Transform"));
 
-                        for (var i = 0; i < indexes.Length && i < weights.Length; i++)
-                        {
-                            var point = indexes[i];
-
-                            if (point < 0 || point >= pointCount || weights[i] <= 0d)
-                                continue;
-
-                            (lists[point] ??= []).Add((bone, (float)weights[i]));
-                        }
+                        if (points.Length > 0 && model != 0)
+                            found.Add(new Cluster(model, bind, bind * Matrix(cluster.DoublesOf("TransformLink")), points, cluster.DoublesOf("Weights")));
                     }
                 }
 
-                if (lists is null)
+                return [.. found];
+            }
+
+            private Matrix4x4 FitOf(Cluster[] clusters)
+            {
+                foreach (var cluster in clusters)
+                {
+                    if (boneOfModel.TryGetValue(cluster.Model, out var known))
+                        return Between(cluster.Bind, builder.Bones[known].InverseBind);
+                }
+
+                if (clusters.Length == 0)
+                    return Matrix4x4.Identity;
+
+                firstMesh ??= clusters[0].Mesh;
+
+                return Between(clusters[0].Mesh, firstMesh.Value);
+            }
+
+            private static Matrix4x4 Between(in Matrix4x4 from, in Matrix4x4 onto)
+                => !from.IsAlike(onto, SameBind) && Matrix4x4.Invert(onto, out var back) ? from * back : Matrix4x4.Identity;
+
+            private ModelInfluence[]? ReadSkin(Cluster[] clusters, int pointCount, in Matrix4x4 fit)
+            {
+                if (clusters.Length == 0 || !Matrix4x4.Invert(fit, out var unfit))
                     return null;
+
+                var lists = new List<(int Bone, float Weight)>[pointCount];
+
+                foreach (var cluster in clusters)
+                {
+                    var bone = BoneOf(cluster.Model, unfit * cluster.Bind);
+
+                    for (var i = 0; i < cluster.Points.Length && i < cluster.Weights.Length; i++)
+                    {
+                        var point = cluster.Points[i];
+
+                        if (point < 0 || point >= pointCount || cluster.Weights[i] <= 0d)
+                            continue;
+
+                        (lists[point] ??= []).Add((bone, (float)cluster.Weights[i]));
+                    }
+                }
 
                 var influences = new ModelInfluence[pointCount];
 
@@ -903,33 +923,21 @@ namespace YMM43D.Graphics.Models
                     new Vector4(amounts[0], amounts[1], amounts[2], amounts[3]) / total);
             }
 
-            private int? BoneOf(FbxNode cluster, long clusterId, long skinId, in Matrix4x4 geometric)
+            private int BoneOf(long model, in Matrix4x4 bind)
             {
-                long model = 0;
-
-                foreach (var child in childrenOf.GetValueOrDefault(clusterId) ?? [])
+                for (var i = 0; i < boneModels.Count; i++)
                 {
-                    if (objects.GetValueOrDefault(child) is { Name: "Model" })
-                    {
-                        model = child;
-                        break;
-                    }
+                    if (boneModels[i] == model && bind.IsAlike(builder.Bones[i].InverseBind, SameBind))
+                        return i;
                 }
 
-                if (model == 0 || objects.GetValueOrDefault(model) is not { } node)
-                    return null;
+                var node = objects[model];
 
-                if (boneOfModel.TryGetValue((skinId, model), out var known))
-                    return known;
-
-                var bind = geometric * Matrix(cluster.DoublesOf("Transform"));
-
-                boneOfModel[(skinId, model)] = builder.Bones.Count;
-                boneModels.Add((skinId, model));
-
+                boneModels.Add(model);
+                boneOfModel.TryAdd(model, builder.Bones.Count);
                 builder.Bones.Add(new ModelBone(NameOf(node), -1, LocalMatrix(node), bind));
 
-                return boneOfModel[(skinId, model)];
+                return builder.Bones.Count - 1;
             }
 
             private static Matrix4x4 Matrix(double[] values)
@@ -950,20 +958,6 @@ namespace YMM43D.Graphics.Models
                 var end = text.IndexOf('\0');
 
                 return end >= 0 ? text[..end] : text;
-            }
-
-            private void FillFlatNormal(uint a, uint b, uint c)
-            {
-                var normal = Vector3.Cross(builder.PositionOf(b) - builder.PositionOf(a), builder.PositionOf(c) - builder.PositionOf(a));
-
-                if (normal.LengthSquared() <= 1e-20f)
-                    return;
-
-                normal = Vector3.Normalize(normal);
-
-                builder.SetNormal(a, normal);
-                builder.SetNormal(b, normal);
-                builder.SetNormal(c, normal);
             }
 
             private readonly record struct LayerValues(double[] Values, int[] Indices, bool PerPoint, int Width)
@@ -1117,16 +1111,17 @@ namespace YMM43D.Graphics.Models
                 try
                 {
                     if (FindTexture(materialId) is { } texture && ImageBytes(texture) is { Length: > 0 } data)
-                        return images[materialId] = builder.AddImage(ModelImageDecoder.Decode(data));
+                        return images[materialId] = builder.AddImage(NameOf(texture), () => ModelImageDecoder.Decode(data));
 
                     if (objects.GetValueOrDefault(materialId) is { } material
                         && Unity?.Image(NameOf(material)) is { Length: > 0 } packed)
                     {
-                        return images[materialId] = builder.AddImage(ModelImageDecoder.Decode(packed));
+                        return images[materialId] = builder.AddImage(NameOf(material), () => ModelImageDecoder.Decode(packed));
                     }
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
+                    FaultLog.Once("fbx の画像を読み込めませんでした。", error);
                 }
 
                 return -1;
@@ -1171,10 +1166,11 @@ namespace YMM43D.Graphics.Models
                 try
                 {
                     if (FindTexture(materialId, names) is { } texture && ImageBytes(texture) is { Length: > 0 } data)
-                        return slotImages[key] = builder.AddImage(ModelImageDecoder.Decode(data));
+                        return slotImages[key] = builder.AddImage(NameOf(texture), () => ModelImageDecoder.Decode(data));
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
+                    FaultLog.Once("fbx の画像を読み込めませんでした。", error);
                 }
 
                 return -1;
@@ -1197,26 +1193,7 @@ namespace YMM43D.Graphics.Models
                 return null;
             }
 
-            private FbxNode? FindTexture(long materialId)
-            {
-                FbxNode? fallback = null;
-
-                foreach (var (child, property) in propertiesOf.GetValueOrDefault(materialId) ?? [])
-                {
-                    if (objects.GetValueOrDefault(child) is not { Name: "Texture" } texture)
-                        continue;
-
-                    if (property.Contains("Diffuse", StringComparison.OrdinalIgnoreCase)
-                        || property.Contains("BaseColor", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return texture;
-                    }
-
-                    fallback ??= texture;
-                }
-
-                return fallback;
-            }
+            private FbxNode? FindTexture(long materialId) => FindTexture(materialId, ["Diffuse", "BaseColor"]) ?? FindTexture(materialId, [string.Empty]);
 
             private byte[]? ImageBytes(FbxNode texture)
             {
@@ -1236,7 +1213,7 @@ namespace YMM43D.Graphics.Models
                     if (reference.Length == 0)
                         continue;
 
-                    if (ObjModelLoader.FindFile(reference, [directory, Path.Combine(directory, "..")]) is { } found)
+                    if (files.Find(reference, directory, Path.Combine(directory, "..")) is { } found)
                         return File.ReadAllBytes(found);
                 }
 

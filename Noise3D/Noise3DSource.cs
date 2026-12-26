@@ -47,7 +47,6 @@ namespace Noise3D
             {
                 Blend = BlendMode.Normal,
                 Culling = FaceCulling.None,
-                IgnoreDepth = item.IsAlwaysOnTop,
                 SkipDepthWrite = true,
                 Texture = shared.GetVolume(render.Context, kind, parameter.Seed),
                 Sampler = NoiseVolume.IsPeriodic(kind) ? RenderStates.For(render.Device).LinearWrapSampler : shared.MirrorSampler,
@@ -108,7 +107,7 @@ namespace Noise3D
             private ID3D11ShaderResourceView? volumeView;
             private (NoiseVolumeKind Kind, int Seed) volumeKey;
 
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, NoiseVertex.InputElements, new ShaderMaterial(device, typeof(NoiseResources).Assembly, "Noise3D.hlsl"));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, NoiseVertex.InputElements, new ShaderMaterial(device, typeof(NoiseResources).Assembly, "Noise3DVertex", "Noise3DPixel"));
 
             public ID3D11SamplerState MirrorSampler { get; } = device.CreateSamplerState(new SamplerDescription
             {

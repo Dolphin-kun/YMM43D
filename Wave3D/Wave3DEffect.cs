@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using YMM43D.Commons;
 using YMM43D.Plugin;
+using YMM43D.Plugin.Deform;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
 
@@ -17,11 +17,11 @@ namespace Wave3D
 
         public override string Label => "波打ち3D";
 
-        [Display(GroupName = Group, Name = "高さ", Description = "波の山と谷の、手前と奥への振れ幅")]
+        [Display(GroupName = Group, Name = "振幅", Description = "波の山と谷の、手前と奥への振れ幅")]
         [AnimationSlider("F1", "px", 0, 200)]
         public Animation Height { get; } = new(30, 0, 100000);
 
-        [Display(GroupName = Group, Name = "波の間隔", Description = "山から次の山までの長さ")]
+        [Display(GroupName = Group, Name = "波長", Description = "山から次の山までの長さ")]
         [AnimationSlider("F1", "px", 10, 2000)]
         public Animation Wavelength { get; } = new(300, 1, 100000);
 
@@ -37,7 +37,7 @@ namespace Wave3D
         [ToggleSlider]
         public bool IsRipple { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Group, Name = "分割の細かさ", Description = "板を何枚の面で作るか")]
+        [Display(GroupName = Group, Name = "分割数", Description = "板を何枚の面で作るか")]
         [TextBoxSlider("F0", "", 8, 128)]
         [Range(DeformGrid.MinSegments, DeformGrid.MaxSegments)]
         public int Segments { get; set => Set(ref field, Math.Clamp(value, DeformGrid.MinSegments, DeformGrid.MaxSegments)); } = 64;
@@ -62,8 +62,6 @@ namespace Wave3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Wave3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Height, Wavelength, Phase, AxisAngle, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Height, Wavelength, Phase, AxisAngle, Gloss, GlossSharpness];
     }
 }

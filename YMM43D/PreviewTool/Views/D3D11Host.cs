@@ -26,7 +26,6 @@ namespace YMM43D.PreviewTool.Views
         private const int WindowStyleChild = 0x40000000;
         private const int WindowStyleVisible = 0x10000000;
         private const int StandardArrowCursor = 32512;
-        private const int BlackBrush = 4;
         private const int WmNonClientLeftDown = 0x00A1;
         private const int WmNonClientRightDown = 0x00A4;
         private const int WmNonClientMiddleDown = 0x00A7;
@@ -63,7 +62,7 @@ namespace YMM43D.PreviewTool.Views
 
         internal UvSheet? UvSheet { get; set; }
 
-        public bool SidebarOpen { get; set; }
+        internal SidebarTabsState Tabs { get; set; } = new([], null, null);
 
         internal ModeBarState Bar { get; set; }
 
@@ -156,7 +155,7 @@ namespace YMM43D.PreviewTool.Views
             });
         }
 
-        private Overlay Capture() => new(UvSheet, Labels, SidebarOpen, ThemeColor(SystemColors.ControlBrushKey), ThemeColor(SystemColors.ControlTextBrushKey), Bar);
+        private Overlay Capture() => new(UvSheet, Labels, Tabs, ThemeColor(SystemColors.ControlBrushKey), ThemeColor(SystemColors.ControlTextBrushKey), Bar);
 
         private void Draw(Overlay overlay, bool resolvesPick)
         {
@@ -174,7 +173,7 @@ namespace YMM43D.PreviewTool.Views
                 try
                 {
                     Render?.Invoke(device, deviceContext, resolvesPick);
-                    labels?.Draw(overlay.UvSheet, overlay.Labels, overlay.SidebarOpen, overlay.Back, overlay.Fore, overlay.Bar);
+                    labels?.Draw(overlay.UvSheet, overlay.Labels, overlay.Tabs, overlay.Back, overlay.Fore, overlay.Bar);
                     swapChain.Present(0, PresentFlags.None);
                 }
                 catch (SharpGenException) when (DeviceHealth.IsLost(device, "3Dプレビュー", out _))
@@ -183,7 +182,7 @@ namespace YMM43D.PreviewTool.Views
             }
         }
 
-        private sealed record Overlay(UvSheet? UvSheet, IReadOnlyList<PreviewLabel> Labels, bool SidebarOpen, Color4 Back, Color4 Fore, ModeBarState Bar);
+        private sealed record Overlay(UvSheet? UvSheet, IReadOnlyList<PreviewLabel> Labels, SidebarTabsState Tabs, Color4 Back, Color4 Fore, ModeBarState Bar);
 
         protected override HandleRef BuildWindowCore(HandleRef hwndParent)
         {
@@ -201,7 +200,6 @@ namespace YMM43D.PreviewTool.Views
                         lpfnWndProc = Marshal.GetFunctionPointerForDelegate(defWndProc),
                         hInstance = nint.Zero,
                         hCursor = LoadCursor(nint.Zero, StandardArrowCursor),
-                        hbrBackground = GetStockObject(BlackBrush),
                         lpszClassName = classNamePtr,
                     };
 
@@ -328,8 +326,9 @@ namespace YMM43D.PreviewTool.Views
                 DepthStencilView = swapChainDisposer.CollectEx(device.CreateDepthStencilView(depthBuffer, stencilDesc));
                 DepthView = swapChainDisposer.CollectEx(device.CreateShaderResourceView(depthBuffer, viewDesc));
             }
-            catch
+            catch (Exception error)
             {
+                FaultLog.Once("3Dプレビューの画面を作れませんでした。", error);
                 CleanupSwapChain();
             }
         }
@@ -526,11 +525,16 @@ namespace YMM43D.PreviewTool.Views
                 or (>= Key.NumPad0 and <= Key.Divide)
                 or (>= Key.Oem1 and <= Key.OemBackslash);
 
-        private bool Press(nint hwnd, nint lParam, MouseEventKind kind)
+        public void TakeKeys()
         {
             engaged = true;
-            SetFocus(hwnd);
+            SetFocus(Handle);
             Focus();
+        }
+
+        private bool Press(nint hwnd, nint lParam, MouseEventKind kind)
+        {
+            TakeKeys();
             SetCapture(hwnd);
             MouseAction?.Invoke(GetPoint(lParam), kind, 0);
             return true;
@@ -601,9 +605,6 @@ namespace YMM43D.PreviewTool.Views
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool DestroyWindow(nint hwnd);
-
-        [LibraryImport("gdi32.dll", SetLastError = true)]
-        private static partial nint GetStockObject(int fnObject);
 
         [LibraryImport("user32.dll", EntryPoint = "LoadCursorW", SetLastError = true)]
         private static partial nint LoadCursor(nint hInstance, nint lpCursorName);

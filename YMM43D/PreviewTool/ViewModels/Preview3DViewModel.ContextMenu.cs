@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Windows;
 using System.Windows.Input;
 using YMM43D.PreviewTool.Views;
@@ -32,32 +33,69 @@ namespace YMM43D.PreviewTool.ViewModels
 
         private void OpenContextMenu(Point position)
         {
-            if (!isEditingMesh)
+            if (parentChoices is not null)
+            {
+                StopParenting();
+                return;
+            }
+
+            if (isPosing)
+                ChooseBoneUnder(ToVector(position));
+            else if (!isEditingMesh)
                 ChooseUnder(position);
 
-            MenuRequested?.Invoke(isEditingMesh ? MeshContextEntries() : ItemContextEntries());
+            MenuRequested?.Invoke(Context switch
+            {
+                PreviewContext.Edit => MeshContextEntries(),
+                PreviewContext.Pose => BoneContextEntries(),
+                _ => ItemContextEntries(),
+            });
         }
 
         private void ChooseUnder(Point position)
         {
-            renderer.RequestPick(ToVector(position));
-            d3dHost?.RenderFrame();
-
-            if (renderer.TakePickResult() is { } picked && !selection.Contains(picked.Item))
+            if (TargetUnder(ToVector(position)) is { } picked && !selection.Contains(picked.Item))
                 Select([picked.Item]);
         }
 
+        private void ChooseBoneUnder(Vector2 screen)
+        {
+            if (BonesAt(screen) is { Count: > 0 } under && (SelectedBone() is not { } chosen || !under.Contains(chosen.Index)))
+                ChooseBone(under[0]);
+
+            RefreshCommands();
+        }
+
+        private IReadOnlyList<MeshMenuEntry> BoneContextEntries() =>
+        [
+            Run("回転を戻す", ResetBoneTurnCommand, PreviewAction.ResetBoneTurn, "選んだボーンの回転を 0 に戻します。"),
+            Run("移動を戻す", ResetBoneMoveCommand, PreviewAction.ResetBoneMove, "選んだボーンの移動を 0 に戻します。"),
+            Run("すべてのボーンを戻す", ResetBonesCommand, null, "このアイテムのボーンの回転と移動を、すべて 0 に戻します。"),
+            MeshMenuItems.Separator,
+            Run("親のボーンを選択", ParentBoneCommand, PreviewAction.ParentBone, "1 つ根元のほうのボーンを選びます。"),
+            Run("子のボーンを選択", ChildBoneCommand, PreviewAction.ChildBone, "1 つ先のほうのボーンを選びます。"),
+            Run("選択範囲を注目", FocusSelectedCommand, PreviewAction.FocusSelected, "選んだボーンが大きく見えるまで寄ります。"),
+            MeshMenuItems.Separator,
+            Run(ShowsAllBones ? "主なボーンのみ表示" : "全ボーン表示", ToggleAllBonesCommand, PreviewAction.ToggleAllBones, "髪やスカートなど、ふだんは隠しているボーンも出します。"),
+            Run("ポーズモードを終了", TogglePoseCommand, PreviewAction.ToggleEditMode, "アイテムごと動かす操作に戻します。"),
+        ];
+
         private IReadOnlyList<MeshMenuEntry> ItemContextEntries() =>
         [
-            Run("編集モードに入る", ToggleEditCommand, PreviewAction.ToggleEditMode, "3Dアイテムを1つだけ選んでいるとき、その形そのものを編集します。"),
-            Run("選んだものを注目", FocusSelectedCommand, PreviewAction.FocusSelected, "選んでいるアイテムが画面に収まるまで寄り、以後の回り込みもそのアイテムを中心に効きます。"),
+            Run("編集モードを開始", ToggleEditCommand, PreviewAction.ToggleEditMode, "3Dアイテムを1つだけ選んでいるとき、その形そのものを編集します。"),
+            Run("ポーズモードを開始", TogglePoseCommand, PreviewAction.TogglePoseMode, "ボーンのあるアイテムを1つだけ選んでいるとき、ボーンを回したり、手足を引っぱって曲げたりします。"),
+            Run("選択範囲を注目", FocusSelectedCommand, PreviewAction.FocusSelected, "選んでいるアイテムが画面に収まるまで寄り、以後の回り込みもそのアイテムを中心に効きます。"),
             MeshMenuItems.Separator,
-            Run("選んだアイテムをくっつける", JoinCommand, PreviewAction.Join, "選んでいる 3D アイテムの形を最初に選んだアイテムへまとめて 1 つにし、ほかのアイテムは消えます。"),
+            Run("親を設定", ChooseParentCommand, PreviewAction.ChooseParent, "次にクリックしたアイテムかボーンの、移動と回転についていくようにします。"),
+            Run("親を解除", ClearParentCommand, PreviewAction.ClearParent, "見た目はそのままで、親についていくのをやめます。"),
+            Run("親の位置へ移動", MoveToParentCommand, null, "親にしたアイテムの中心か、ボーンの付け根へ動かします。"),
             MeshMenuItems.Separator,
-            Run("書き出す", null, null, null,
+            Run("アイテムを結合", JoinCommand, PreviewAction.Join, "選んでいる 3D アイテムの形を最初に選んだアイテムへまとめて 1 つにし、ほかのアイテムは消えます。"),
+            MeshMenuItems.Separator,
+            Run("エクスポート", null, null, null,
             [
-                Run("OBJ（.obj ＋ .mtl）…", ExportObjCommand, null, "選んでいる 3Dアイテムの形を、Blender などで読める OBJ と材質の MTL に書き出します。"),
-                Run("glTF バイナリ（.glb）…", ExportGlbCommand, null, "選んでいる 3Dアイテムの形を、Blender などで読める 1 つのファイルに材質と画像ごと書き出します。"),
+                Run("OBJ（.obj ＋ .mtl）…", ExportObjCommand, null, "選んでいる 3Dアイテムの形を、Blender などで読める OBJ と材質の MTL にエクスポートします。"),
+                Run("glTF バイナリ（.glb）…", ExportGlbCommand, null, "選んでいる 3Dアイテムの形を、Blender などで読める 1 つのファイルに材質と画像ごとエクスポートします。"),
             ]),
         ];
 
@@ -65,10 +103,10 @@ namespace YMM43D.PreviewTool.ViewModels
         {
             var menus = MeshMenus;
             var separator = MeshMenuItems.Separator;
-            var separate = menus.Entry("別のアイテムに分ける", MeshOperation.Separate, PreviewAction.Separate, "選んだところを切り取り、同じ設定の新しい 3D アイテムにします。");
+            var separate = menus.Entry("別アイテムに分離", MeshOperation.Separate, PreviewAction.Separate, "選んだところを切り取り、同じ設定の新しい 3D アイテムにします。");
 
             if (EditsBones)
-                return [Run("骨の編集をやめる", ToggleBoneEditCommand, null, "形の頂点・辺・面を選ぶ操作に戻します。")];
+                return [Run("ボーンの編集を終了", ToggleBoneEditCommand, null, "形の頂点・辺・面を選ぶ操作に戻します。")];
 
             IReadOnlyList<MeshMenuEntry> entries = meshSelection.Part switch
             {
@@ -76,7 +114,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 [
                     menus.Entry(MeshOperation.Subdivide),
                     menus.Entry(MeshOperation.ExtrudeEdges),
-                    Run("角を削る（ベベル）", BevelCommand, PreviewAction.Bevel, "選んでいる面を少し縮めて辺と角に面を足し、削る量はマウスの距離か数字（px）で決めます。"),
+                    menus.Entry("ベベル", MeshOperation.Bevel, PreviewAction.Bevel, "選んでいる面を少し縮めて辺と角に面を足し、削る量はマウスの距離か数字（px）で決めます。"),
                     menus.Entry(MeshOperation.Bridge),
                     menus.Entry(MeshOperation.CutLoop),
                     separator,
@@ -95,7 +133,7 @@ namespace YMM43D.PreviewTool.ViewModels
                     separate,
                     separator,
                     menus.Entry(MeshOperation.DissolveEdges),
-                    menus.Entry(MeshOperation.DeleteEdges, "辺を消す"),
+                    menus.Entry(MeshOperation.DeleteEdges, "辺を削除"),
                 ],
                 MeshPart.Faces =>
                 [
@@ -103,11 +141,11 @@ namespace YMM43D.PreviewTool.ViewModels
                     menus.Entry(MeshOperation.ExtrudeRegion),
                     menus.Entry(MeshOperation.ExtrudeNormals),
                     menus.Entry(MeshOperation.ExtrudeIndividual),
-                    Run("差し込む", InsetCommand, PreviewAction.Inset, "選んでいる面の内側に一回り小さい面を作り、幅はマウスの距離か数字（px）で決めます。"),
+                    menus.Entry("差し込み", MeshOperation.Inset, PreviewAction.Inset, "選んでいる面の内側に一回り小さい面を作り、幅はマウスの距離か数字（px）で決めます。"),
                     separator,
                     menus.Entry(MeshOperation.Triangulate),
                     menus.Entry(MeshOperation.TrianglesToQuads),
-                    Run("厚みを付ける", SolidifyCommand, null, "ぺらい面の裏に面と側面を足して中身のある形にし、厚みはマウスの距離か数字（px、- で内側）で決めます。"),
+                    menus.Entry("厚み付け", MeshOperation.Solidify, null, "ぺらい面の裏に面と側面を足して中身のある形にし、厚みはマウスの距離か数字（px、- で内側）で決めます。"),
                     separator,
                     menus.Entry(MeshOperation.ShadeSmooth),
                     menus.Entry(MeshOperation.ShadeFlat),
@@ -117,7 +155,7 @@ namespace YMM43D.PreviewTool.ViewModels
                     separate,
                     separator,
                     menus.Entry(MeshOperation.DissolveFaces),
-                    menus.Entry(MeshOperation.DeleteFaces, "面を消す"),
+                    menus.Entry(MeshOperation.DeleteFaces, "面を削除"),
                 ],
                 _ =>
                 [
@@ -127,16 +165,16 @@ namespace YMM43D.PreviewTool.ViewModels
                     menus.Entry(MeshOperation.Connect),
                     menus.Entry(MeshOperation.SmoothVertices),
                     separator,
-                    Run("くっつける", null, PreviewAction.MergeMenu, null, menus.Entries(MeshMenu.Merge)),
+                    Run("結合", null, PreviewAction.MergeMenu, null, menus.Entries(MeshMenu.Merge)),
                     separate,
                     separator,
                     menus.Entry(MeshOperation.DissolveVertices),
-                    menus.Entry(MeshOperation.DeleteVertices, "頂点を消す"),
+                    menus.Entry(MeshOperation.DeleteVertices, "頂点を削除"),
                 ],
             };
 
             return renderer.MeshEdit is { Parameter.HasBones: true }
-                ? [Run("骨を編集", ToggleBoneEditCommand, null, "骨の付け根・先・線をドラッグして動かせるようにします。"), separator, .. entries]
+                ? [Run("ボーンを編集", ToggleBoneEditCommand, null, "ボーンの付け根・先・線をドラッグして動かせるようにします。"), separator, .. entries]
                 : entries;
         }
 

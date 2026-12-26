@@ -6,13 +6,20 @@ namespace YMM43D.Project.Model
 {
     internal sealed class ModelSwing
     {
+        private readonly Lock gate = new();
         private readonly ModelSpringState springs = new();
 
         private ModelData? ownSpringsFor;
         private string[] ownSpringNames = [];
         private IReadOnlyList<ModelSpring> ownSprings = [];
 
-        public void Forget() => springs.Forget();
+        public static bool Moves(ModelData model, IReadOnlyList<ModelBonePose> bones) => model.Springs.Length > 0 || bones.Any(Chosen);
+
+        public void Forget()
+        {
+            lock (gate)
+                springs.Forget();
+        }
 
         public Matrix4x4[]? Apply(
             ModelData model,
@@ -23,16 +30,18 @@ namespace YMM43D.Project.Model
             float softness,
             float sway)
         {
-            var swinging = SpringsOf(model, bones);
+            lock (gate)
+            {
+                var swinging = SpringsOf(model, bones);
 
-            if (swinging.Count == 0)
-                return pose;
+                if (swinging.Count == 0)
+                    return pose;
 
-            if (world is not { } place)
-                return springs.Last(model, pose) ?? pose;
+                if (world is not { } place)
+                    return springs.Last(model, swinging, pose) ?? pose;
 
-            return springs.Apply(
-                model, swinging, pose, time.Frame, 1f / Math.Max(1, time.Fps), place, softness, sway);
+                return springs.Apply(model, swinging, pose, time.Frame, 1f / Math.Max(1, time.Fps), place, softness, sway);
+            }
         }
 
         private IReadOnlyList<ModelSpring> SpringsOf(ModelData model, IReadOnlyList<ModelBonePose> bones)
@@ -60,32 +69,31 @@ namespace YMM43D.Project.Model
                     chosen[at++] = bone.Name;
             }
 
-            var made = new List<ModelSpring>(model.Springs);
+            var made = new List<ModelSpring>();
+            var taken = model.Springs.SelectMany(spring => spring.Joints).Select(joint => joint.Bone).ToHashSet();
+            var unit = MathF.Max(model.Root.X.AsVector3().Length(), 1e-6f);
 
-            foreach (var name in chosen)
+            foreach (var bone in chosen.SelectMany(model.Rig.Named))
             {
-                for (var i = 0; i < model.Bones.Length; i++)
-                {
-                    if (model.Bones[i].Name != name)
-                        continue;
+                var spring = ModelSpring.From(
+                    model.Bones,
+                    bone,
+                    hitRadius: ModelSpring.DefaultHitRadius,
+                    colliders: model.Colliders,
+                    unit: unit,
+                    except: taken);
 
-                    var spring = ModelSpring.From(
-                        model.Bones,
-                        i,
-                        ModelSpring.DefaultStiffness,
-                        ModelSpring.DefaultDrag,
-                        default,
-                        ModelSpring.DefaultHitRadius,
-                        model.Colliders);
+                if (spring is null)
+                    continue;
 
-                    if (spring is not null)
-                        made.Add(spring);
-                }
+                made.Add(spring);
+                taken.UnionWith(spring.Joints.Select(joint => joint.Bone));
             }
+
+            made.AddRange(model.Springs);
 
             ownSpringsFor = model;
             ownSpringNames = chosen;
-            springs.Forget();
 
             return ownSprings = made;
         }

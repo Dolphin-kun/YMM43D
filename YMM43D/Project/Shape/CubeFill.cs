@@ -10,7 +10,7 @@ namespace YMM43D.Project.Shape
         [Display(Name = "面ごと", Description = "面それぞれに色を指定します")]
         PerFace,
 
-        [Display(Name = "材質", Description = "面ごとに材質（画像・つや・金属っぽさ・光る色）を割り当てて塗ります")]
+        [Display(Name = "材質", Description = "面ごとに材質（画像・金属・ざらつき・発光）を割り当てて塗ります")]
         Material,
     }
 }

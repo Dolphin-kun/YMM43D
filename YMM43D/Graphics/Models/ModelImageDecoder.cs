@@ -24,7 +24,7 @@ namespace YMM43D.Graphics.Models
 
         private static ModelImage DecodeKnown(Stream stream)
         {
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
 
             var frame = decoder.Frames[0];
             var converted = new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);

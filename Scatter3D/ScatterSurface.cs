@@ -46,7 +46,7 @@ namespace Scatter3D
             var frame = description.TimelinePosition.Frame;
             var fps = description.FPS;
 
-            if (SceneDepthCollector.FindOwner(description) is not { } owner || ItemLookup.Find(items, id, owner, frame) is not { } target)
+            if (SceneDepthCollector.FindOwner(description) is not { } owner || ItemLookup.Find(ItemLookup.Alive(items, frame), id, owner) is not { } target)
                 return false;
 
             var time = FrameContext.ForItem(target, frame, fps);

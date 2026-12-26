@@ -13,7 +13,7 @@ using YukkuriMovieMaker.Player.Video;
 namespace YMM43D.Plugin
 {
     public abstract class VideoEffect3DProcessorBase(VideoEffect3DBase? owner, IGraphicsDevicesAndContext devices)
-        : IVideoEffectProcessor, I3DVideoEffect, I3DSizeProvider, I3DLocalTransform, I3DBounds, I3DPlacedInstance, I3DAlive
+        : IVideoEffectProcessor, I3DVideoEffect, I3DSizeProvider, I3DLocalTransform, I3DBounds, I3DPlacedInstance, I3DAlive, I3DArrival
     {
         private const string SolidKey = "YMM43D.Solid";
 
@@ -36,6 +36,16 @@ namespace YMM43D.Plugin
         protected virtual bool KeepsGroupMemberSolid => false;
 
         protected virtual bool ParentsGroupMembers => false;
+
+        protected virtual bool PlacesGroupMember => false;
+
+        protected internal virtual Vector3 GetPivot(in FrameContext time)
+        {
+            if (GroupMemberProcessor is not { } source)
+                return Vector3.Zero;
+
+            return PlacesGroupMember ? Vector3.Transform(source.GetPivot(time), GetSolidMatrix(source)) : source.GetPivot(time);
+        }
 
         protected virtual Matrix4x4 GetGroupParentMatrix(in FrameContext time) => Matrix4x4.Identity;
 
@@ -60,6 +70,8 @@ namespace YMM43D.Plugin
         public EffectDescription? EffectDescription { get; private set; }
 
         internal int PlacedFrame { get; private set; } = -1;
+
+        bool I3DArrival.HasArrived => PlacedFrame >= 0;
 
         [AllowNull]
         public ID2D1Image Output { get => field ?? throw new InvalidOperationException("まだ画像が生成されていません。Update を先に呼んでください。"); private set; }
@@ -89,12 +101,16 @@ namespace YMM43D.Plugin
                 return effectDescription.DrawDescription;
             }
 
+            SceneMotion.Advance(effectDescription, Devices);
             owner?.ReportInput(this, effectDescription.Layer, effectDescription.InputIndex, effectDescription.InputCount);
 
-            if (UsesInput(effectDescription))
-                BakeInput();
-
             FindGroupMemberSolid(effectDescription);
+
+            var usesInput = UsesInput(effectDescription);
+            var repaints = usesInput ? SceneWaitlist.Repaints(Devices, effectDescription) : [];
+
+            if (usesInput)
+                BakeInput();
             OnUpdating(effectDescription);
 
             var itemTime = FrameContext.FromItem(effectDescription);
@@ -121,11 +137,12 @@ namespace YMM43D.Plugin
 
             var bounds = Bounds(itemTime);
             var self = (I3DProvider?)owner ?? this;
-            var rendered = renderer.Render(Devices, effectDescription, bounds, world, DrawOutput, out var imageReach, self: self, placement: placement);
+            var rendered = renderer.Render(Devices, effectDescription, bounds, world, DrawOutput, out var imageReach, self: self, placement: placement, repaints: repaints, refresh: BakeInput);
 
-            Output = Compose(rendered, effectDescription, (extra, draw, reach) => extra.Render(Devices, effectDescription, reach, world, draw, out _, self: self, placement: placement, setup: renderer.Setup));
+            Output = Compose(rendered, effectDescription, (extra, draw, reach) => extra.Render(Devices, effectDescription, reach, world, draw, out _, self: self, placement: placement, setup: renderer.Setup, repaints: SceneWaitlist.Repaints(Devices, effectDescription)));
 
             SceneRevision.Advance();
+            SceneWaitlist.Arrive(Devices, effectDescription);
 
             return Neutralize(effectDescription.DrawDescription, imageReach).SetCustomValue<I3DProvider>(this, SolidKey);
         }
@@ -138,54 +155,31 @@ namespace YMM43D.Plugin
         {
         }
 
-        protected virtual bool UsesInput(EffectDescription effectDescription) => true;
+        protected virtual bool UsesInput(EffectDescription effectDescription)
+            => !(IsOwnSolid && GroupMemberSolid is { } solid && owner is I3DIgnoresSourceImage ignoring && ignoring.IgnoresImageOf(solid));
 
         protected virtual bool TryInheritTransform(out Matrix4x4 local, out Matrix4x4 world)
         {
             local = Matrix4x4.Identity;
             world = Matrix4x4.Identity;
 
-            if (EffectDescription is not { } description)
+            if (EffectDescription is not { } description || (GroupMemberSolid is null && !(IsGroupEffect && ParentsGroupMembers)))
                 return false;
 
-            if (IsChainedEffect || IsOwnSolid)
+            var parent = IsGroupEffect ? GetGroupParentMatrix(FrameContext.FromItem(description)) : Matrix4x4.Identity;
+
+            if (GroupMemberProcessor is { } source && source.TryGetPlacement(out var placed))
             {
-                var carried = GetGroupParentMatrix(FrameContext.FromItem(description));
-
-                if (GroupMemberProcessor is { } chained
-                    && chained.TryGetLocalMatrix(out local)
-                    && chained.TryGetPlacement(out var chainedPlacement))
-                {
-                    world = chainedPlacement * carried;
-                    return true;
-                }
-
-                local = Matrix4x4.Identity;
-
-                if (!IsOwnSolid)
-                    return false;
-
-                world = ItemPlacement.GetWorldMatrix(description.DrawDescription) * carried;
+                local = PlacesGroupMember ? Matrix4x4.Identity : GetSolidMatrix(source);
+                world = placed * parent;
                 return true;
             }
 
-            if (!IsGroupEffect || (GroupMemberSolid is null && !ParentsGroupMembers))
-                return false;
-
-            var parent = GetGroupParentMatrix(FrameContext.FromItem(description));
-
-            if (GroupMemberProcessor is { } source
-                && source.TryGetLocalMatrix(out local)
-                && source.TryGetPlacement(out var sourcePlacement))
-            {
-                world = sourcePlacement * parent;
-                return true;
-            }
-
-            local = Matrix4x4.Identity;
             world = ItemPlacement.GetWorldMatrix(description.DrawDescription) * parent;
             return true;
         }
+
+        protected static Matrix4x4 GetSolidMatrix(I3DProvider solid) => solid is I3DLocalTransform placed && placed.TryGetLocalMatrix(out var matrix) ? matrix : Matrix4x4.Identity;
 
         private void FindGroupMemberSolid(EffectDescription description) => member = LocateGroupMember(description);
 
@@ -219,15 +213,7 @@ namespace YMM43D.Plugin
             if (GroupMemberSolid is not { } source)
                 return false;
 
-            source.Draw(render, new DrawContext3D
-            {
-                World = item.World,
-                Opacity = item.Opacity,
-                Blend = item.Blend,
-                IsAlwaysOnTop = item.IsAlwaysOnTop,
-                DepthOnly = item.DepthOnly,
-                Time = item.Time,
-            });
+            source.Draw(render, item with { Texture = null });
 
             return true;
         }
@@ -238,6 +224,7 @@ namespace YMM43D.Plugin
             CenterPoint = Vector2.Zero,
             Zoom = Vector2.One,
             Rotation = Vector3.Zero,
+            Invert = false,
             Camera = Matrix4x4.Identity,
             PerspectiveDistance = ScreenPlacement.GetFlatPerspectiveDistance(draw.PerspectiveDistance, imageReach),
         };
@@ -300,8 +287,8 @@ namespace YMM43D.Plugin
 
                     try
                     {
-                        var width = (int)description.Width;
-                        var height = (int)description.Height;
+                        var width = description.Width;
+                        var height = description.Height;
                         var pixels = new byte[width * height * 4];
 
                         for (var y = 0; y < height; y++)
@@ -319,6 +306,9 @@ namespace YMM43D.Plugin
 
         public virtual ID3D11ShaderResourceView? GetTexture(ID3D11Device device)
         {
+            if (GroupMemberSolid is { } solid)
+                return (solid as I3DTextureProvider)?.GetTexture(device);
+
             lock (D2DGate.Sync)
             {
                 if (isDisposed || bakedDeviceKey == nint.Zero)
@@ -328,7 +318,10 @@ namespace YMM43D.Plugin
             }
         }
 
-        public virtual bool HasTexture(ID3D11Device device) => !Volatile.Read(ref isDisposed) && Volatile.Read(ref bakedDeviceKey) == device.NativePointer;
+        public virtual bool HasTexture(ID3D11Device device)
+            => GroupMemberSolid is { } solid
+                ? solid is I3DTextureProvider textured && textured.HasTexture(device)
+                : !Volatile.Read(ref isDisposed) && Volatile.Read(ref bakedDeviceKey) == device.NativePointer;
 
         public bool TryGetLocalMatrix(out Matrix4x4 matrix)
         {

@@ -7,7 +7,7 @@
 		<UseWPF>true</UseWPF>
 		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-		<Version>3.2.0</Version>
+		<Version>3.3.0</Version>
 
 		<RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</RepoRoot>
 		<PathMap>$(RepoRoot)=.</PathMap>
@@ -19,8 +19,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="Shaders\**\*.hlsl" />
-		<EmbeddedResource Include="Shaders\**\*.hlsli" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\BacklightPixel.cso" Link="Shaders\BacklightPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\BacklightSpread.cso" Link="Shaders\BacklightSpread.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\BacklightVertex.cso" Link="Shaders\BacklightVertex.cso" />
 	</ItemGroup>
 
 	<ItemGroup>

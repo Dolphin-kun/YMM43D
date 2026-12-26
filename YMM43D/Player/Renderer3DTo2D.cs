@@ -3,10 +3,10 @@ using SharpGen.Runtime;
 using Vortice;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
+using Vortice.DXGI;
 using Vortice.Mathematics;
 using YMM43D.Commons;
 using YMM43D.Graphics;
-using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 
 namespace YMM43D.Player
@@ -17,43 +17,32 @@ namespace YMM43D.Player
 
         private readonly RenderSurface3D[] surfaces = [new(), new()];
         private readonly PrivateD2DContext privateContext = new();
-        private readonly ToneMapper toneMapper = new();
-        private readonly FocusBlur focusBlur = new();
-        private readonly AmbientOcclusion ambientOcclusion = new();
         private readonly ID2D1CommandList?[] commandLists = new ID2D1CommandList?[CommandListRetention];
         private readonly ID3D11RenderTargetView?[] previousTargets = new ID3D11RenderTargetView?[1];
 
         private int commandListIndex;
         private int surfaceIndex;
-        private int buffered = 2;
-        private int unusedRenders;
         private Viewport[] previousViewports = new Viewport[8];
+        private Shot? last;
 
         public ID2D1Image RenderEmpty(IGraphicsDevicesAndContext ymmDevices) => BuildEmpty(ymmDevices, Vector2.Zero);
 
         public ID2D1Image Render(
             IGraphicsDevicesAndContext ymmDevices,
-            int width,
-            int height,
+            RenderArea area,
             Matrix4x4 view,
             Matrix4x4 projection,
-            Vector2 offset,
             SceneLighting? lighting,
             IReadOnlyList<SceneDepthCollector.Occluder> shadowCasters,
             Color4 background,
             Action<Render3DContext> draw,
-            float density = 1f,
             float glowReach = 0f,
             CameraLens lens = default,
             bool blursItself = false,
             bool isAtmosphere = false)
         {
-            if (width <= 0 || height <= 0)
-                return BuildEmpty(ymmDevices, offset);
-
-            var dense = float.IsFinite(density) ? MathF.Max(density, 1f) : 1f;
-            var pixelWidth = Math.Max(1, (int)MathF.Ceiling(width * dense));
-            var pixelHeight = Math.Max(1, (int)MathF.Ceiling(height * dense));
+            if (area.Width <= 0 || area.Height <= 0)
+                return BuildEmpty(ymmDevices, area.Origin);
 
             using var lease = GraphicsDevicePool.Acquire();
             var context = lease.Context;
@@ -61,125 +50,80 @@ namespace YMM43D.Player
             lock (D2DGate.Sync)
             lock (lease.Device)
             {
+                last = null;
+
                 if (GraphicsDevicePool.IsDeviceLost(out _))
-                    return BuildEmpty(ymmDevices, offset);
+                    return BuildEmpty(ymmDevices, area.Origin);
 
                 var d2dContext = privateContext.For(ymmDevices);
-                var wanted = YMM43DSettings.Default.UsesDoubleBuffer ? surfaces.Length : 1;
-
-                if (wanted != buffered)
-                {
-                    buffered = wanted;
-                    surfaceIndex = 0;
-                    unusedRenders = 0;
-                }
-
-                if (buffered < surfaces.Length && unusedRenders++ == CommandListRetention)
-                {
-                    for (var i = buffered; i < surfaces.Length; i++)
-                        surfaces[i].Dispose();
-                }
-
                 var surface = surfaces[surfaceIndex];
 
-                surfaceIndex = (surfaceIndex + 1) % buffered;
-                surface.Resize(ymmDevices, d2dContext, pixelWidth, pixelHeight, (CommandListRetention + buffered - 1) / buffered - 1);
+                surfaceIndex = (surfaceIndex + 1) % surfaces.Length;
+                surface.Resize(ymmDevices, d2dContext, area.Width, area.Height, (CommandListRetention + surfaces.Length - 1) / surfaces.Length - 1);
 
                 if (surface.RenderTargetView is null)
-                    return BuildEmpty(ymmDevices, offset);
+                    return BuildEmpty(ymmDevices, area.Origin);
 
                 if (!surface.BeginWrite())
-                    return BuildEmpty(ymmDevices, offset);
+                    return BuildEmpty(ymmDevices, area.Origin);
 
-                context.OMGetRenderTargets(1, previousTargets!, out var previousDepth);
-                var previousTarget = previousTargets[0];
-                previousTargets[0] = null;
-
-                var viewportCount = context.RSGetViewports();
-
-                if (viewportCount > previousViewports.Length)
-                    previousViewports = new Viewport[viewportCount];
-
-                if (viewportCount > 0)
-                    context.RSGetViewports(previousViewports.AsSpan(0, viewportCount));
-
-                var lost = false;
+                var shot = new Shot(surface, area, view, projection, background, glowReach, lens, blursItself, isAtmosphere);
+                bool isPainted;
 
                 try
                 {
-                    var lit = SceneShadows.Build(lease.Device, context, lighting ?? SceneLighting.Default, shadowCasters, this, ymmDevices);
-                    var tone = lit.Tone;
-                    var focuses = lens.Blurs && !blursItself && surface.DepthView is not null && focusBlur.Prepare(lease.Device, surface.Size.Width, surface.Size.Height);
-                    var bright = (!tone.IsNeutral || focuses) && toneMapper.Prepare(lease.Device, surface.Size.Width, surface.Size.Height);
-                    var target = bright ? toneMapper.Target! : surface.RenderTargetView;
-                    var shade = isAtmosphere ? null : Occlude(lease.Device, context, view, projection, lit, shadowCasters, ymmDevices, surface.Size, pixelWidth, pixelHeight);
-
-                    context.OMSetRenderTargets(target, surface.DepthStencilView);
-                    context.ClearRenderTargetView(target, background);
-                    if (surface.DepthStencilView is not null)
-                        context.ClearDepthStencilView(surface.DepthStencilView, DepthStencilClearFlags.Depth, 1f, 0);
-
-                    context.RSSetViewport(new Viewport(0, 0, pixelWidth, pixelHeight));
-
-                    if (shade is not null)
-                    {
-                        context.PSSetShaderResource(AmbientOcclusion.Slot, shade);
-                        context.PSSetSampler(AmbientOcclusion.SamplerSlot, RenderStates.For(lease.Device).LinearSampler);
-                    }
-
-                    draw(new Render3DContext(lease.Device, context, view, projection, lit)
-                    {
-                        Scene = shadowCasters,
-                        SourceDevices = ymmDevices,
-                        IsOutput = true,
-                        SceneDepth = surface.DepthView,
-                        FarBlur = blursItself && lens.Blurs ? lens.Blur * dense : 0f,
-                        Occlusion = shade is null ? 0f : lit.Occlusion.Strength,
-                    }.BindLights());
-
-                    if (shade is not null)
-                        context.PSSetShaderResource(AmbientOcclusion.Slot, null!);
-
-                    if (bright)
-                    {
-                        var focused = focuses ? focusBlur.Apply(context, toneMapper.Scene!, surface.DepthView!, pixelWidth, pixelHeight, projection, lens, dense) : null;
-
-                        toneMapper.Finish(context, surface.RenderTargetView, pixelWidth, pixelHeight, tone, glowReach * dense, focused);
-                    }
-
-                    context.Flush();
-                }
-                catch (SharpGenException) when (GraphicsDevicePool.IsDeviceLost(out _))
-                {
-                    lost = true;
+                    isPainted = Paint(shot, surface.RenderTargetView, lease.Device, context, ymmDevices, lighting, shadowCasters, draw);
                 }
                 finally
                 {
-                    context.OMSetRenderTargets(previousTarget!, previousDepth);
-                    previousTarget?.Dispose();
-                    previousDepth?.Dispose();
-
-                    if (viewportCount > 0)
-                        context.RSSetViewports(previousViewports.AsSpan(0, viewportCount));
-
                     surface.EndWrite();
                 }
 
-                if (lost || surface.Bitmap is not { } bitmap)
-                    return BuildEmpty(ymmDevices, offset);
+                if (!isPainted || surface.Bitmap is not { } bitmap)
+                    return BuildEmpty(ymmDevices, area.Origin);
 
-                return BuildPacked(ymmDevices, bitmap, offset, new Vector2(width, height), pixelWidth, pixelHeight);
+                last = shot;
+
+                return BuildPacked(ymmDevices, bitmap, area);
+            }
+        }
+
+        internal void Repaint(IGraphicsDevicesAndContext ymmDevices, SceneLighting lighting, IReadOnlyList<SceneDepthCollector.Occluder> shadowCasters, Action<Render3DContext> draw)
+        {
+            using var lease = GraphicsDevicePool.Acquire();
+
+            lock (D2DGate.Sync)
+            lock (lease.Device)
+            {
+                if (last is not { } shot || GraphicsDevicePool.IsDeviceLost(out _))
+                    return;
+
+                using var painted = lease.Device.CreateTexture2D(new Texture2DDescription
+                {
+                    Width = shot.Surface.Size.Width,
+                    Height = shot.Surface.Size.Height,
+                    MipLevels = 1,
+                    ArraySize = 1,
+                    Format = Format.B8G8R8A8_UNorm,
+                    SampleDescription = new SampleDescription(1, 0),
+                    Usage = ResourceUsage.Default,
+                    BindFlags = BindFlags.RenderTarget,
+                });
+
+                using var target = lease.Device.CreateRenderTargetView(painted);
+
+                if (Paint(shot, target, lease.Device, lease.Context, ymmDevices, lighting, shadowCasters, draw))
+                    shot.Surface.Overwrite(ymmDevices, lease.Context, painted);
             }
         }
 
         public void Dispose()
         {
+            lock (D2DGate.Sync)
+                last = null;
+
             foreach (var surface in surfaces)
                 surface.Dispose();
-
-            toneMapper.Dispose();
-            focusBlur.Dispose();
-            ambientOcclusion.Dispose();
 
             lock (D2DGate.Sync)
             {
@@ -193,19 +137,109 @@ namespace YMM43D.Player
             privateContext.Dispose();
         }
 
+        private bool Paint(
+            Shot shot,
+            ID3D11RenderTargetView output,
+            ID3D11Device device,
+            ID3D11DeviceContext context,
+            IGraphicsDevicesAndContext ymmDevices,
+            SceneLighting? lighting,
+            IReadOnlyList<SceneDepthCollector.Occluder> shadowCasters,
+            Action<Render3DContext> draw)
+        {
+            var (surface, area, view, projection, background, glowReach, lens, blursItself, isAtmosphere) = shot;
+            var (width, height, _, density) = area;
+
+            context.OMGetRenderTargets(1, previousTargets!, out var previousDepth);
+            var previousTarget = previousTargets[0];
+            previousTargets[0] = null;
+
+            var viewportCount = context.RSGetViewports();
+
+            if (viewportCount > previousViewports.Length)
+                previousViewports = new Viewport[viewportCount];
+
+            if (viewportCount > 0)
+                context.RSGetViewports(previousViewports.AsSpan(0, viewportCount));
+
+            var canvases = RenderCanvasPool.For(device);
+            var canvas = canvases.Take(surface.Size.Width, surface.Size.Height);
+
+            try
+            {
+                var lit = SceneShadows.Build(device, context, lighting ?? SceneLighting.Default, shadowCasters, this, view, ymmDevices);
+                var tone = lit.Tone;
+                var focuses = lens.Blurs && !blursItself;
+                var bright = !tone.IsNeutral || focuses;
+                var target = bright ? canvas.ToneMapper.Target! : output;
+                var depth = (bright ? canvas.Depth : surface.Depth)!;
+                var shade = isAtmosphere ? null : Occlude(device, context, canvas, view, projection, lit, shadowCasters, ymmDevices, width, height);
+
+                context.OMSetRenderTargets(target, depth.Target);
+                context.ClearRenderTargetView(target, background);
+                context.ClearDepthStencilView(depth.Target, DepthStencilClearFlags.Depth, 1f, 0);
+                context.RSSetViewport(new Viewport(0, 0, width, height));
+
+                if (shade is not null)
+                {
+                    context.PSSetShaderResource(ShaderSlots.Occlusion, shade);
+                    context.PSSetSampler(ShaderSlots.OcclusionSampler, RenderStates.For(device).LinearSampler);
+                }
+
+                draw(new Render3DContext(device, context, view, projection, lit)
+                {
+                    Scene = shadowCasters,
+                    SourceDevices = ymmDevices,
+                    IsOutput = true,
+                    SceneDepth = depth.View,
+                    IsFocusing = focuses,
+                    FarBlur = blursItself && lens.Blurs ? lens.Blur * density : 0f,
+                    Occlusion = shade is null ? 0f : lit.Occlusion.Strength,
+                }.BindLights());
+
+                if (shade is not null)
+                    context.PSSetShaderResource(ShaderSlots.Occlusion, null!);
+
+                if (bright)
+                {
+                    var focused = focuses ? canvas.FocusBlur.Apply(context, canvas.ToneMapper.Scene!, depth.View, width, height, projection, lens, density) : null;
+
+                    canvas.ToneMapper.Finish(context, output, width, height, tone, glowReach * density, focused);
+                }
+
+                context.Flush();
+
+                return true;
+            }
+            catch (SharpGenException) when (GraphicsDevicePool.IsDeviceLost(out _))
+            {
+                return false;
+            }
+            finally
+            {
+                canvases.Return(canvas);
+                context.OMSetRenderTargets(previousTarget!, previousDepth);
+                previousTarget?.Dispose();
+                previousDepth?.Dispose();
+
+                if (viewportCount > 0)
+                    context.RSSetViewports(previousViewports.AsSpan(0, viewportCount));
+            }
+        }
+
         private ID3D11ShaderResourceView? Occlude(
             ID3D11Device device,
             ID3D11DeviceContext context,
+            RenderCanvas canvas,
             in Matrix4x4 view,
             in Matrix4x4 projection,
             SceneLighting lit,
             IReadOnlyList<SceneDepthCollector.Occluder> casters,
             IGraphicsDevicesAndContext ymmDevices,
-            (int Width, int Height) size,
             int width,
             int height)
         {
-            if (!lit.Occlusion.IsOn || casters.Count == 0 || !ambientOcclusion.Prepare(device, size.Width, size.Height) || ambientOcclusion.Depth is not { } depth)
+            if (!lit.Occlusion.IsOn || casters.Count == 0 || canvas.AmbientOcclusion is not { Depth: { } depth } ambientOcclusion)
                 return null;
 
             context.OMSetRenderTargets([], depth);
@@ -238,14 +272,15 @@ namespace YMM43D.Player
             }
         }
 
-        private ID2D1CommandList BuildPacked(IGraphicsDevicesAndContext ymmDevices, ID2D1Bitmap1 bitmap, Vector2 offset, Vector2 span, int pixelWidth, int pixelHeight)
+        private ID2D1CommandList BuildPacked(IGraphicsDevicesAndContext ymmDevices, ID2D1Bitmap1 bitmap, in RenderArea area)
         {
             lock (D2DGate.Sync)
             {
                 var deviceContext = OpenList(ymmDevices, out var commandList);
-                var destination = new RawRectF(offset.X, offset.Y, offset.X + span.X, offset.Y + span.Y);
+                var far = area.Origin + area.Span;
+                var destination = new RawRectF(area.Origin.X, area.Origin.Y, far.X, far.Y);
 
-                deviceContext.DrawBitmap(bitmap, destination, 1f, InterpolationMode.Linear, new RawRectF(0, 0, pixelWidth, pixelHeight), null);
+                deviceContext.DrawBitmap(bitmap, destination, 1f, InterpolationMode.Linear, new RawRectF(0, 0, area.Width, area.Height), null);
 
                 return CloseList(deviceContext, commandList);
             }
@@ -276,5 +311,16 @@ namespace YMM43D.Player
 
             return commandList;
         }
+
+        private sealed record Shot(
+            RenderSurface3D Surface,
+            RenderArea Area,
+            Matrix4x4 View,
+            Matrix4x4 Projection,
+            Color4 Background,
+            float GlowReach,
+            CameraLens Lens,
+            bool BlursItself,
+            bool IsAtmosphere);
     }
 }

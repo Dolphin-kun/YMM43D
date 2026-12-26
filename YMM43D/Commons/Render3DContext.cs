@@ -8,6 +8,8 @@ namespace YMM43D.Commons
 {
     public readonly record struct Render3DContext(ID3D11Device Device, ID3D11DeviceContext Context, Matrix4x4 View, Matrix4x4 Projection, SceneLighting? Lighting = null)
     {
+        public Matrix4x4 MainView { get; init; } = View;
+
         public IReadOnlyList<SceneDepthCollector.Occluder> Scene { get; init; } = [];
 
         public bool IsCapturingScene { get; init; }
@@ -15,6 +17,8 @@ namespace YMM43D.Commons
         public ID3D11ShaderResourceView? SceneDepth { get; init; }
 
         public bool IsOutput { get; init; }
+
+        public bool IsFocusing { get; init; }
 
         public float FarBlur { get; init; }
 
@@ -67,6 +71,8 @@ namespace YMM43D.Commons
             Matrix4x4.Invert(View, out var inverse);
             return inverse.Translation;
         }
+
+        public Vector3 GetCameraUp() => new(View.M12, View.M22, View.M32);
 
         public TransformConstants CreateConstants(
             in Matrix4x4 world,

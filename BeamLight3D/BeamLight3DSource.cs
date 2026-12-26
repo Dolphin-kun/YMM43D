@@ -28,7 +28,6 @@ namespace BeamLight3D
             {
                 Blend = BlendMode.Accumulate,
                 Culling = FaceCulling.None,
-                IgnoreDepth = item.IsAlwaysOnTop,
                 SkipDepthWrite = true,
             };
 
@@ -69,7 +68,7 @@ namespace BeamLight3D
         {
             private BeamMesh? mesh;
 
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, BeamVertex.InputElements, new ShaderMaterial(device, typeof(BeamResources).Assembly, "Beam.hlsl"));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, BeamVertex.InputElements, new ShaderMaterial(device, typeof(BeamResources).Assembly, "BeamVertex", "BeamPixel"));
 
             public BeamMesh GetMesh(in BeamShape shape)
             {

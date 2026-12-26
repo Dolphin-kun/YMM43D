@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using YMM43D.Project.Model;
+using YMM43D.Controls.ExpressionPicker;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.Plugin.Tachie;
@@ -11,7 +11,7 @@ namespace YMM43D.Project.Tachie
         private const string Group = "3Dモデル";
 
         [Display(GroupName = Group, Name = "表情", Description = "モデルに入っている表情（VRM なら Joy、Angry など）")]
-        [ExpressionSelector]
+        [ExpressionPicker]
         public string Expression { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
 
         [Display(GroupName = Group, Name = "強さ", Description = "その表情をどれだけ強く出すか")]

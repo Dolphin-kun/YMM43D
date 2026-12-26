@@ -19,6 +19,7 @@ namespace YMM43D.Graphics
         public ushort Bone2 = bone2;
         public ushort Bone3 = bone3;
         public Vector4 Weights = weights;
+        public Vector2 SecondTexCoord = vertex.SecondTexCoord;
 
         public static int Stride => Marshal.SizeOf<SkinnedVertex>();
 
@@ -31,6 +32,7 @@ namespace YMM43D.Graphics
             new("TANGENT", 0, Format.R32G32B32A32_Float, 48, 0),
             new("BLENDINDICES", 0, Format.R16G16B16A16_UInt, 64, 0),
             new("BLENDWEIGHT", 0, Format.R32G32B32A32_Float, 72, 0),
+            new("TEXCOORD", 1, Format.R32G32_Float, 88, 0),
         ];
     }
 }

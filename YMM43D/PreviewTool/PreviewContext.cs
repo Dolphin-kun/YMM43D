@@ -7,5 +7,7 @@
         Object,
 
         Edit,
+
+        Pose,
     }
 }

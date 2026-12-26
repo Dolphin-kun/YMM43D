@@ -6,7 +6,6 @@ namespace YMM43D.Graphics.Models
 {
     public sealed class ModelBoneBuffer(ID3D11Device device) : IDisposable
     {
-        public const int Slot = 3;
         private const int MinimumCapacity = 16;
 
         private readonly ID3D11Device device = device;

@@ -1,6 +1,7 @@
 ﻿using System.Numerics;
 using YMM43D.Commons;
 using YMM43D.Plugin;
+using YMM43D.Project.Tachie;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -13,22 +14,17 @@ namespace YMM43D.Player
     {
         public readonly record struct Occluder(I3DProvider Provider, Matrix4x4 World, FrameContext Time)
         {
-            public void DrawDepth(in Render3DContext render)
-            {
-                var item = new DrawContext3D
-                {
-                    World = World,
-                    Opacity = 1f,
-                    Time = Time,
-                    DepthOnly = true,
-                };
+            internal bool IsAwaited { get; init; }
 
+            public void Draw(in Render3DContext render, bool depthOnly = false)
+            {
                 try
                 {
-                    Provider.Draw(render, item);
+                    Provider.Draw(render, new DrawContext3D { World = World, Opacity = 1f, Time = Time, DepthOnly = depthOnly });
                 }
-                catch
+                catch (Exception error)
                 {
+                    FaultLog.Once("ほかのアイテムを描けませんでした。", error);
                 }
             }
         }
@@ -46,6 +42,10 @@ namespace YMM43D.Player
             public Matrix4x4 OwnerGroupTransform { get; init; } = Matrix4x4.Identity;
 
             public ScreenPlacement OwnerGroupScreen { get; init; } = ScreenPlacement.None;
+
+            internal IReadOnlyList<Func<bool>> Awaited { get; init; } = [];
+
+            internal bool IsLast { get; init; }
         }
 
         public static void DrawDepths(in Render3DContext render, IReadOnlyList<Occluder> occluders)
@@ -58,7 +58,7 @@ namespace YMM43D.Player
                     continue;
                 }
 
-                occluder.DrawDepth(render);
+                occluder.Draw(render, true);
             }
         }
 
@@ -83,6 +83,8 @@ namespace YMM43D.Player
             var casters = new List<Occluder>();
             var below = new List<Occluder>();
             var found = new List<I3DProvider>();
+            var awaited = new List<Func<bool>>();
+            var enclosing = groups;
 
             foreach (var item in items)
             {
@@ -95,6 +97,11 @@ namespace YMM43D.Player
                 {
                     continue;
                 }
+
+                var isAwaited = devices is not null && !HasArrived(video, groups, devices);
+
+                if (isAwaited)
+                    awaited.Add(() => HasArrived(video, enclosing, devices!));
 
                 found.Clear();
                 FindProviders(video, found, groups, devices);
@@ -114,11 +121,11 @@ namespace YMM43D.Player
                         ? GetLocalMatrix(provider) * own * groupTransform
                         : GetLocalMatrix(provider) * (placement ??= ItemPlacement.GetWorldMatrix(video, itemTime) * groupTransform);
 
-                    var occluder = new Occluder(provider, world, itemTime);
+                    var occluder = new Occluder(provider, world, itemTime) { IsAwaited = isAwaited };
 
                     casters.Add(occluder);
 
-                    if (video.Layer < owner.Layer)
+                    if (video.Layer < owner.Layer && video.IsAlwaysOnTop == owner.IsAlwaysOnTop)
                         below.Add(occluder);
                 }
             }
@@ -149,6 +156,8 @@ namespace YMM43D.Player
             {
                 OwnerGroupTransform = flattened ? Matrix4x4.Identity : groups.GetTransform(owner),
                 OwnerGroupScreen = flattened ? ScreenPlacement.None : GetGroupScreen(groups, owner, frame, fps),
+                Awaited = awaited,
+                IsLast = SceneReach.IsLast(description, timeline, groups, owner, self),
             };
         }
 
@@ -179,12 +188,18 @@ namespace YMM43D.Player
             return at < 0 || at == last;
         }
 
-        public static bool ExpectsSolid(IVideoItem item)
-            => item is I3DProvider || HasSolidEffect(item) || (item is ShapeItem shape && shape.ShapeParameter is ShapeParameter3DBase);
+        public static bool IsSolid(IVideoItem item)
+            => item is I3DProvider or ShapeItem { ShapeParameter: ShapeParameter3DBase } or TachieItem { Character.TachieCharacterParameter: Model3DCharacterParameter };
 
         public static bool IsActive(IVideoEffect effect) => effect.IsEnabled && effect is not IFlatOnly { StaysFlat: true };
 
         public static bool StaysFlat(IVideoItem item) => item.VideoEffects?.Any(effect => effect.IsEnabled && effect is IFlatOnly { StaysFlat: true }) == true;
+
+        internal static bool IsTakenAsSolid(TimelineItemSourceDescription description, I3DProvider source, IGraphicsDevicesAndContext devices)
+            => FindOwner(description) is { } owner
+                && owner.VideoEffects?.FirstOrDefault(IsActive) is I3DIgnoresSourceImage ignoring
+                && ignoring.IgnoresImageOf(source)
+                && FindSources(owner, devices).Any();
 
         public static bool HasSolidEffect(IVideoItem item) => LastEnabled<I3DProvider>(item.VideoEffects) is not null;
 
@@ -198,17 +213,7 @@ namespace YMM43D.Player
         }
 
         public static IReadOnlyList<I3DProvider> FindGroupSolids(IVideoItem item, in GroupLookup groups, IGraphicsDevicesAndContext? devices = null)
-        {
-            var enclosing = groups.GetGroups(item);
-
-            for (var i = enclosing.Count - 1; i >= 0; i--)
-            {
-                if (LastEnabled<VideoEffect3DBase>(enclosing[i].VideoEffects) is { } effect)
-                    return effect.GetInstancesAt(item.Layer, devices);
-            }
-
-            return [];
-        }
+            => FindGroupEffect(item, groups)?.GetInstancesAt(item.Layer, devices) ?? [];
 
         public static IReadOnlyList<I3DProvider> Instances(I3DProvider provider, IGraphicsDevicesAndContext? devices = null) => provider switch
         {
@@ -272,7 +277,7 @@ namespace YMM43D.Player
             }
 
             if (item is TachieItem tachie
-                && Provider3DRegistry.Find(tachie.Character?.TachieCharacterParameter, devices) is { } standing
+                && Provider3DRegistry.Find(tachie.TachieItemParameter, devices) is { } standing
                 && !into.Contains(standing))
             {
                 into.Add(standing);
@@ -281,6 +286,38 @@ namespace YMM43D.Player
 
         private static bool IsOverriddenByGroup(IVideoItem owner, I3DProvider self, in GroupLookup groups, IGraphicsDevicesAndContext? devices)
             => (owner.VideoEffects ?? []).Any(effect => ReferenceEquals(effect, self)) && FindGroupSolids(owner, groups, devices).Count > 0;
+
+        private static bool HasArrived(IVideoItem item, in GroupLookup groups, IGraphicsDevicesAndContext devices)
+        {
+            if (item is GroupItem { IsComposite: false })
+                return true;
+
+            if (FindGroupEffect(item, groups) is { } shared)
+                return shared.HasArrived(devices, item.Layer);
+
+            if (LastEnabled<I3DProvider>(item.VideoEffects) is { } placed)
+                return placed is not VideoEffect3DBase effect || effect.HasArrived(devices);
+
+            return item switch
+            {
+                ShapeItem { ShapeParameter: ShapeParameter3DBase shape } => Provider3DRegistry.HasArrived(shape, devices),
+                TachieItem { Character.TachieCharacterParameter: Model3DCharacterParameter { File.Length: > 0 } } standing => Provider3DRegistry.HasArrived(standing.TachieItemParameter, devices),
+                _ => true,
+            };
+        }
+
+        private static VideoEffect3DBase? FindGroupEffect(IVideoItem item, in GroupLookup groups)
+        {
+            var enclosing = groups.GetGroups(item);
+
+            for (var i = enclosing.Count - 1; i >= 0; i--)
+            {
+                if (LastEnabled<VideoEffect3DBase>(enclosing[i].VideoEffects) is { } effect)
+                    return effect;
+            }
+
+            return null;
+        }
 
         private static void FindProviders(IVideoItem item, List<I3DProvider> into, in GroupLookup groups, IGraphicsDevicesAndContext? devices)
         {

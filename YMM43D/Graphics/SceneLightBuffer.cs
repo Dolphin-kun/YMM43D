@@ -7,7 +7,6 @@ namespace YMM43D.Graphics
 {
     public sealed class SceneLightBuffer : IDisposable
     {
-        public const int Slot = 1;
         private const int MinimumCapacity = 4;
 
         private static readonly DeviceResourceCache<SceneLightBuffer> shared =
@@ -38,8 +37,8 @@ namespace YMM43D.Graphics
                 staging[i] = i < lights.Count ? lights[i] : default;
 
             context.UpdateSubresource(staging.AsSpan(), buffer);
-            context.VSSetShaderResource(Slot, view);
-            context.PSSetShaderResource(Slot, view);
+            context.VSSetShaderResource(ShaderSlots.Lights, view);
+            context.PSSetShaderResource(ShaderSlots.Lights, view);
         }
 
         private void Reserve(int count)

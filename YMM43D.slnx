@@ -16,5 +16,10 @@
   <Project Path="Wave3D/Wave3D.csproj" />
   <Project Path="Extrusion3D/Extrusion3D.csproj" Id="70922751-6f3e-4d71-be67-e3e3b4e689c1" />
   <Project Path="PixelPoints3D/PixelPoints3D.csproj" />
-  <Project Path="YMM43D/YMM43D.csproj" />
+  <Project Path="YMM43D/YMM43D.csproj">
+    <BuildDependency Project="YMM43D.Shader/YMM43D.Shader.vcxproj" />
+  </Project>
+  <Project Path="YMM43D.Shader/YMM43D.Shader.vcxproj" Id="cbf0ad7b-7a0b-4a4e-9a55-5f3b8a1e6d43">
+    <Platform Project="x64" />
+  </Project>
 </Solution>

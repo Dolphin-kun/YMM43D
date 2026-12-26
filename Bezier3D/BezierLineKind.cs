@@ -7,10 +7,10 @@ namespace Bezier3D
         [Display(Name = "直線", Description = "点をまっすぐ結びます")]
         Straight,
 
-        [Display(Name = "2次ベジェ", Description = "点を「通る点・ひっぱる点」の順に使います")]
+        [Display(Name = "二次ベジェ曲線", Description = "点を「通る点・ひっぱる点」の順に使います")]
         Quadratic,
 
-        [Display(Name = "3次ベジェ", Description = "点を「通る点・ひっぱる点2つ」の順に使います")]
+        [Display(Name = "三次ベジェ曲線", Description = "点を「通る点・ひっぱる点2つ」の順に使います")]
         Cubic,
     }
 }

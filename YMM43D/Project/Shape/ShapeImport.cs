@@ -39,6 +39,7 @@ namespace YMM43D.Project.Shape
             var lines = new List<MeshEdge>();
             var library = new Dictionary<string, ShapeMaterial>(StringComparer.Ordinal);
             var used = new List<string>();
+            var files = new NearbyFiles();
             var group = -1;
             var smoothing = false;
 
@@ -62,8 +63,8 @@ namespace YMM43D.Project.Shape
                         break;
 
                     case "mtllib":
-                        foreach (var file in Rest(line, parts[0]).Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                            ReadMaterials(Path.Combine(directory, file.Trim('"')), library);
+                        foreach (var file in ObjModelLoader.Libraries(line, parts, directory, files))
+                            ReadMaterials(file, library, files);
 
                         break;
 
@@ -118,7 +119,7 @@ namespace YMM43D.Project.Shape
         private static Imported Model(string path)
         {
             var model = ModelLibrary.Load(path);
-            var places = new Dictionary<(long, long, long), int>();
+            var places = new Dictionary<PointKey, int>();
             var points = new List<Vector3>();
             var faces = new List<int[]>();
             var uvs = new List<Vector2[]>();
@@ -126,11 +127,11 @@ namespace YMM43D.Project.Shape
             var groups = new List<int>();
             var slots = new Dictionary<int, int>();
             var materials = new List<ShapeMaterial>();
-            var textures = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty, Path.GetFileNameWithoutExtension(path) + "_textures");
+            var images = SavedImages(model, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty, Path.GetFileNameWithoutExtension(path) + "_textures"));
 
             int Point(Vector3 position)
             {
-                var key = ((long)MathF.Round(position.X / Weld), (long)MathF.Round(position.Y / Weld), (long)MathF.Round(position.Z / Weld));
+                var key = PointKey.Of(position, Weld);
 
                 if (!places.TryGetValue(key, out var found))
                 {
@@ -149,7 +150,7 @@ namespace YMM43D.Project.Shape
                 if (!slots.TryGetValue(key, out var slot))
                 {
                     slot = slots[key] = materials.Count;
-                    materials.Add(MaterialOf(model, part, slot, textures));
+                    materials.Add(MaterialOf(model, part, slot, images));
                 }
 
                 for (var i = part.IndexStart; i + 2 < part.IndexStart + part.IndexCount && i + 2 < model.Indices.Length; i += 3)
@@ -215,18 +216,17 @@ namespace YMM43D.Project.Shape
             return new MeshTopology([.. points], remapped, [.. groups], [.. smooth], 1, loose, null, uvs, keys);
         }
 
-        private static ShapeMaterial MaterialOf(ModelData model, ModelPart part, int slot, string textures)
+        private static ShapeMaterial MaterialOf(ModelData model, ModelPart part, int slot, IReadOnlyDictionary<int, string> images)
         {
-            var name = part.Material >= 0 && part.Material < model.Materials.Length ? model.Materials[part.Material] : $"材質 {slot + 1}";
             var color = part.Color;
             var surface = part.Surface;
             var material = new ShapeMaterial
             {
-                Name = name,
+                Name = part.Material >= 0 && part.Material < model.Materials.Length ? model.Materials[part.Material] : $"材質 {slot + 1}",
                 Color = Color.FromArgb(Byte(color.W), Byte(color.X), Byte(color.Y), Byte(color.Z)),
                 Emission = Color.FromRgb(Byte(Math.Min(surface.Glow.X, 1f)), Byte(Math.Min(surface.Glow.Y, 1f)), Byte(Math.Min(surface.Glow.Z, 1f))),
-                Image = part.Image >= 0 && part.Image < model.Images.Length ? Saved(model.Images[part.Image], textures, $"{slot + 1}_{name}") : string.Empty,
-                NormalImage = surface.BumpImage >= 0 && surface.BumpImage < model.Images.Length ? Saved(model.Images[surface.BumpImage], textures, $"{slot + 1}_{name}_normal") : string.Empty,
+                Image = images.GetValueOrDefault(part.Image, string.Empty),
+                NormalImage = images.GetValueOrDefault(surface.BumpImage, string.Empty),
             };
 
             material.Metallic.Values[0].Value = surface.Metallic * 100f;
@@ -240,29 +240,45 @@ namespace YMM43D.Project.Shape
             return material;
         }
 
-        private static string Saved(ModelImage image, string folder, string name)
+        private static Dictionary<int, string> SavedImages(ModelData model, string folder)
         {
-            var safe = string.Concat(name.Select(letter => Path.GetInvalidFileNameChars().Contains(letter) ? '_' : letter));
-            var file = Path.Combine(folder, safe + ".png");
+            var names = new Dictionary<int, string>();
 
-            Directory.CreateDirectory(folder);
+            foreach (var part in model.Parts)
+            {
+                var name = part.Material >= 0 && part.Material < model.Materials.Length ? model.Materials[part.Material] : "材質";
 
+                foreach (var (image, suffix) in new[] { (part.Image, string.Empty), (part.Surface.BumpImage, "_normal") })
+                {
+                    if (image >= 0 && image < model.Images.Length)
+                        names.TryAdd(image, Path.Combine(folder, FileName($"{image + 1}_{name}{suffix}") + ".png"));
+                }
+            }
+
+            if (names.Count > 0)
+                Directory.CreateDirectory(folder);
+
+            Parallel.ForEach(names, one => Save(model.Images[one.Key], one.Value));
+
+            return names;
+        }
+
+        private static string FileName(string name) => string.Concat(name.Select(letter => Path.GetInvalidFileNameChars().Contains(letter) ? '_' : letter));
+
+        private static void Save(ModelImage image, string file)
+        {
             var source = BitmapSource.Create(image.Width, image.Height, 96, 96, PixelFormats.Pbgra32, null, image.Pixels, image.Width * 4);
             var encoder = new PngBitmapEncoder();
 
             encoder.Frames.Add(BitmapFrame.Create(source));
 
-            using (var stream = File.Create(file))
-                encoder.Save(stream);
+            using var stream = File.Create(file);
 
-            return file;
+            encoder.Save(stream);
         }
 
-        private static void ReadMaterials(string path, Dictionary<string, ShapeMaterial> library)
+        private static void ReadMaterials(string path, Dictionary<string, ShapeMaterial> library, NearbyFiles files)
         {
-            if (!File.Exists(path))
-                return;
-
             var directory = Path.GetDirectoryName(path) ?? string.Empty;
             ShapeMaterial? current = null;
             var roughnessGiven = false;
@@ -318,36 +334,29 @@ namespace YMM43D.Project.Shape
                         break;
 
                     case "map_Kd":
-                        current.Image = Texture(directory, parts);
+                        current.Image = Texture(directory, parts, files);
                         Place(current, parts);
                         break;
 
                     case "norm":
-                        current.NormalImage = Texture(directory, parts);
+                        current.NormalImage = Texture(directory, parts, files);
                         break;
 
                     case "map_Bump" or "map_bump" or "bump" when current.NormalImage.Length == 0:
-                        current.NormalImage = Texture(directory, parts);
+                        current.NormalImage = Texture(directory, parts, files);
                         break;
                 }
             }
         }
 
-        private static string Texture(string directory, string[] parts)
+        private static string Texture(string directory, string[] parts, NearbyFiles files)
         {
             var at = 1;
 
             while (at < parts.Length && parts[at].StartsWith('-') && OptionArguments.TryGetValue(parts[at], out var count))
                 at += 1 + count;
 
-            var file = string.Join(' ', parts.Skip(at)).Trim('"');
-
-            if (file.Length == 0)
-                return string.Empty;
-
-            var full = Path.IsPathRooted(file) ? file : Path.Combine(directory, file);
-
-            return File.Exists(full) ? full : string.Empty;
+            return files.Find(string.Join(' ', parts.Skip(at)), directory) ?? string.Empty;
         }
 
         private static void Place(ShapeMaterial material, string[] parts)

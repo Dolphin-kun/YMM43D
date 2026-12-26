@@ -39,6 +39,9 @@ namespace YMM43D.Commons
             return registrations.Find(devices);
         }
 
+        internal static bool HasArrived(object parameter, IGraphicsDevicesAndContext devices)
+            => registry.TryGetValue(parameter, out var registrations) && registrations.FindOwn(devices) is I3DArrival { HasArrived: true };
+
         private sealed class Registrations
         {
             private readonly List<(I3DProvider Provider, object? Source)> entries = [];
@@ -71,17 +74,25 @@ namespace YMM43D.Commons
                     if (entries.Count == 0)
                         return null;
 
-                    if (SourceKey.Of(devices) is { } key)
-                    {
-                        foreach (var (provider, source) in entries)
-                        {
-                            if (ReferenceEquals(source, key))
-                                return provider;
-                        }
-                    }
-
-                    return entries[^1].Provider;
+                    return FindOwn(devices) ?? entries[^1].Provider;
                 }
+            }
+
+            public I3DProvider? FindOwn(IGraphicsDevicesAndContext? devices)
+            {
+                if (SourceKey.Of(devices) is not { } key)
+                    return null;
+
+                lock (entries)
+                {
+                    foreach (var (provider, source) in entries)
+                    {
+                        if (ReferenceEquals(source, key))
+                            return provider;
+                    }
+                }
+
+                return null;
             }
         }
 

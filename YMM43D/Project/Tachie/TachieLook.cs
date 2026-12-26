@@ -14,16 +14,15 @@ namespace YMM43D.Project.Tachie
         Model3DItemParameter? item,
         ModelSwing? swing,
         TimeSpan time,
-        IReadOnlyList<float> mouth) : IModelLook
+        IReadOnlyList<float> mouth) : IModelLook, IBoneSource
     {
         private static readonly string[] OpenNames = ["A", "aa", "あ", "jawOpen"];
         private static readonly string[] BlinkNames = ["Blink", "まばたき"];
         private static readonly string[] BlinkSides = ["eyeBlinkLeft", "eyeBlinkRight"];
 
-        private Matrix4x4[]? baked;
-        private int bakedFrame = int.MinValue;
-
         public ModelData? Model => model;
+
+        public bool IsSwinging => character.Swings && swing is not null && ModelSwing.Moves(model, item?.Bones ?? []);
 
         public Vector4 Tone => character.Tint.ToVector4();
 
@@ -49,47 +48,46 @@ namespace YMM43D.Project.Tachie
             };
         }
 
-        public Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time)
+        public Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time) => GetFit(time) * GetTurn(time);
+
+        public Matrix4x4 GetFit(in FrameContext time)
         {
-            var pose = TachiePose.Of(item, time);
             var bounds = model.Bounds;
             var extent = bounds.Max - bounds.Min;
             var longest = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
-
             var scale = longest > 1e-9f ? WorldScale.ToWorld((float)character.Size) / longest : 1f;
+
+            return Matrix4x4.CreateTranslation(-bounds.Center) * Matrix4x4.CreateScale(scale);
+        }
+
+        public Matrix4x4 GetTurn(in FrameContext time)
+        {
+            var pose = TachiePose.Of(item, time);
             var turn = Rotation3D.ForObject((float)character.RotationX + pose.RotationX, (float)character.RotationY + pose.RotationY, (float)character.RotationZ + pose.RotationZ);
 
-            return Matrix4x4.CreateTranslation(-bounds.Center)
-                 * Matrix4x4.CreateScale(scale)
-                 * turn
-                 * Matrix4x4.CreateTranslation(0f, -WorldScale.ToWorld((float)character.OffsetY), 0f);
+            return turn * Matrix4x4.CreateTranslation(0f, -WorldScale.ToWorld((float)character.OffsetY), 0f);
         }
 
         public IReadOnlyList<ModelImage?> GetReplacements(ModelData model) => [];
 
         public IReadOnlyList<(ModelBlend Blend, float Cutoff)?> GetBlends(ModelData model) => new (ModelBlend, float)?[model.Materials.Length];
 
-        public IReadOnlyList<Matrix4x4>? GetPose(ModelData model, in FrameContext time, in Matrix4x4 world, bool advance)
-            => Posed(model, time, advance ? world : null);
+        public void Swing(in FrameContext time, in Matrix4x4 world) => Posed(model, time, GetLocalMatrix(model, time) * world);
 
         public IReadOnlyList<Matrix4x4>? GetPose(ModelData model, in FrameContext time) => Posed(model, time, null);
+
+        public IReadOnlyList<Matrix4x4>? GetPose(in FrameContext time) => Posed(model, time, null);
 
         private Matrix4x4[]? Posed(ModelData model, in FrameContext time, Matrix4x4? world)
         {
             if (!model.HasBones)
                 return null;
 
-            if (bakedFrame != time.Frame)
-            {
-                bakedFrame = time.Frame;
-                baked = item is null
-                    ? null
-                    : ModelMmd.Settle(model, BonePoses.Apply(model, item.Bones, time, item.Sample(model, time)));
-            }
+            var pose = item?.GetPose(model, time);
 
             return character.Swings && swing is not null
-                ? swing.Apply(model, item?.Bones ?? [], baked, time, world, (float)(character.Softness / 100.0), (float)(character.Sway / 100.0))
-                : baked;
+                ? swing.Apply(model, item?.Bones ?? [], pose, time, world, (float)(character.Softness / 100.0), (float)(character.Sway / 100.0))
+                : pose;
         }
 
         public IReadOnlyList<float>? GetMorphWeights(ModelData model, in FrameContext time) => ModelExpressionWeights.Of(model, Wanted());

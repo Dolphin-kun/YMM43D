@@ -25,7 +25,7 @@ namespace FrameImpact3D
         {
             this.device = device;
 
-            pipeline = disposer.CollectEx(new RenderPipeline<TransformConstants>(device, ImpactVertex.InputElements, new ShaderMaterial(device, typeof(ImpactFramePass).Assembly, "ImpactFrame.hlsl")));
+            pipeline = disposer.CollectEx(new RenderPipeline<TransformConstants>(device, ImpactVertex.InputElements, new ShaderMaterial(device, typeof(ImpactFramePass).Assembly, "ImpactFrameVertex", "ImpactFramePixel")));
             screen = disposer.CollectEx(new ImpactMesh(device, new ImpactPattern(ImpactKind.Flash, 1, 0)));
         }
 
@@ -59,10 +59,10 @@ namespace FrameImpact3D
             context.ClearDepthStencilView(surface.Depth, DepthStencilClearFlags.Depth, 1f, 0);
             context.OMSetRenderTargets(surface.Target, surface.Depth);
 
-            return new ImpactFrameTarget(target, depth, new Vector2(description.Width, description.Height));
+            return new ImpactFrameTarget(target, depth);
         }
 
-        public void End(in Render3DContext render, ImpactFrameTarget target, in ImpactFrameLook look, Vector3 focus, bool isAlwaysOnTop)
+        public void End(in Render3DContext render, ImpactFrameTarget target, in ImpactFrameLook look, Vector3 focus)
         {
             var context = render.Context;
 
@@ -73,21 +73,22 @@ namespace FrameImpact3D
                 if (canvas is not { } surface)
                     return;
 
-                var (center, pixels) = Measure(context, render, focus);
-                var heading = look.Aim.Focus > 0f ? Heading(context, render, focus, look.Aim.Direction, center) : Vector2.Zero;
+                var viewport = ImpactViewport.Of(context);
+                var (center, pixels) = Measure(viewport, render, focus);
+                var heading = look.Aim.Focus > 0f ? Heading(viewport, render, focus, look.Aim.Direction, center) : Vector2.Zero;
                 var area = look.Area.IsWhole ? Vector4.Zero : new Vector4(MathF.Max(look.Area.Radius * pixels, 1f), MathF.Max(look.Area.Softness * pixels, 1f), 0f, 0f);
 
                 var constants = new ImpactFrameConstants
                 {
                     Look = new Vector4((float)look.Kind, look.Threshold, look.Edge * pixels, 0f),
                     Spread = new Vector4(look.Blur * pixels, look.Shift * pixels, look.Glow, 0f),
-                    Focus = new Vector4(center, target.Size.X, target.Size.Y),
+                    Focus = new Vector4(center, viewport.Width, viewport.Height),
                     Tint = new Vector4(look.Tint, 1f),
                     Range = area,
                     Aim = new Vector4(heading, heading == Vector2.Zero ? 0f : 1f, 0f),
                 };
 
-                var settings = new DrawSettings { Blend = BlendMode.Normal, Culling = FaceCulling.None, IgnoreDepth = isAlwaysOnTop || target.Depth is null };
+                var settings = new DrawSettings { Blend = BlendMode.Normal, Culling = FaceCulling.None, IgnoreDepth = target.Depth is null };
 
                 context.PSSetShaderResource(CanvasSlot, surface.View);
                 context.PSSetShaderResource(CanvasDepthSlot, surface.DepthView);
@@ -103,9 +104,8 @@ namespace FrameImpact3D
             }
         }
 
-        private static (Vector2 Center, float Pixels) Measure(ID3D11DeviceContext context, in Render3DContext render, Vector3 focus)
+        private static (Vector2 Center, float Pixels) Measure(in Viewport viewport, in Render3DContext render, Vector3 focus)
         {
-            var viewport = CurrentViewport(context);
             var clip = Vector4.Transform(new Vector4(focus, 1f), render.ViewProjection);
             var depth = MathF.Max(clip.W, 1e-4f);
             var pixels = WorldScale.ToWorld(1f) * viewport.Height * render.Projection.M22 / (2f * depth);
@@ -113,14 +113,14 @@ namespace FrameImpact3D
             return (ToPixel(viewport, clip), pixels);
         }
 
-        private static Vector2 Heading(ID3D11DeviceContext context, in Render3DContext render, Vector3 focus, Vector3 direction, Vector2 center)
+        private static Vector2 Heading(in Viewport viewport, in Render3DContext render, Vector3 focus, Vector3 direction, Vector2 center)
         {
             var clip = Vector4.Transform(new Vector4(focus + direction, 1f), render.ViewProjection);
 
             if (clip.W <= 1e-4f)
                 return Vector2.Zero;
 
-            var shift = ToPixel(CurrentViewport(context), clip) - center;
+            var shift = ToPixel(viewport, clip) - center;
 
             return shift.LengthSquared() > 1e-8f ? Vector2.Normalize(shift) : Vector2.Zero;
         }
@@ -131,16 +131,6 @@ namespace FrameImpact3D
             var ndc = new Vector2(clip.X, clip.Y) / depth;
 
             return new Vector2(viewport.X + (ndc.X * 0.5f + 0.5f) * viewport.Width, viewport.Y + (0.5f - ndc.Y * 0.5f) * viewport.Height);
-        }
-
-        private static Viewport CurrentViewport(ID3D11DeviceContext context)
-        {
-            var viewports = new Viewport[1];
-
-            if (context.RSGetViewports() > 0)
-                context.RSGetViewports(viewports);
-
-            return viewports[0];
         }
 
         private ImpactCanvas Reserve(int width, int height, Format format)

@@ -1,25 +1,25 @@
 using System.ComponentModel.DataAnnotations;
 using System.Windows.Media;
+using YMM43D.Commons;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
 
 namespace LiquidGlass3D
 {
     [VideoEffect("リキッドグラス3D", [VideoEffect3DCategories.Preview3D], ["リキッドグラス", "ガラス", "屈折", "透明", "レンズ", "水滴", "glass", "refraction"])]
-    public class LiquidGlassEffect3D : VideoEffect3DBase, IGlassLook
+    public class LiquidGlassEffect3D : VideoEffect3DBase, IGlassLook, I3DIgnoresSourceImage
     {
-        private const string Form = "形";
+        private const string Form = "リキッドグラス3D";
         private const string Glass = "ガラス";
         private const string Surface = "表面";
 
         public override string Label => "リキッドグラス3D";
 
-        [Display(GroupName = Form, Name = "形の細かさ", Description = "形を何マスの立体に写し取るか")]
+        [Display(GroupName = Form, Name = "分割数", Description = "形を何マスの立体に写し取るか")]
         [TextBoxSlider("F0", "", DistanceFieldLayout.LeastResolution, DistanceFieldLayout.MostResolution)]
         [Range(DistanceFieldLayout.LeastResolution, DistanceFieldLayout.MostResolution)]
         public int Resolution { get; set => Set(ref field, Math.Clamp(value, DistanceFieldLayout.LeastResolution, DistanceFieldLayout.MostResolution)); } = 96;
@@ -63,8 +63,6 @@ namespace LiquidGlass3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new LiquidGlassEffect3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [RefractiveIndex, Distance, Frost, Dispersion, TintAmount, Reflection, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), RefractiveIndex, Distance, Frost, Dispersion, TintAmount, Reflection, Gloss, GlossSharpness];
     }
 }

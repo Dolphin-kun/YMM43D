@@ -6,6 +6,7 @@ using YMM43D.Commons;
 using YMM43D.Graphics;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Player;
+using YMM43D.PreviewTool.Posing;
 using YMM43D.PreviewTool.Rendering;
 using YMM43D.Project.Model;
 using YMM43D.Project.Tachie;
@@ -39,7 +40,7 @@ namespace YMM43D.PreviewTool
         private readonly TransformGizmoRenderer transformGizmo = new();
 
         private readonly BoneRenderer boneRenderer = new();
-        private readonly OutlineRenderer outlineRenderer = new();
+        private readonly HandleRenderer handleRenderer = new();
         private readonly MeshEditRenderer meshEditRenderer = new();
         private readonly ScreenOverlayRenderer overlayRenderer = new();
         private readonly ConditionalWeakTable<SurfaceGeometry, MeshTopology> surfaces = [];
@@ -55,6 +56,7 @@ namespace YMM43D.PreviewTool
         private Vector3[] frustumCorners = [];
         private GizmoStyle lastGizmoStyle;
         private bool lastTurnsInThreeAxes;
+        private IReadOnlySet<IVideoItem>? parentChoices;
 
         private (IVideoItem Item, FrameContext Time, Matrix4x4 World)? lastSingle;
         private Vector3? lastInflate;
@@ -137,8 +139,8 @@ namespace YMM43D.PreviewTool
             GizmoMarker = FindGizmoMarker(scene);
 
             Bones = ResolveBones(entries, scene);
+            parentChoices = scene.ParentChoices;
 
-            Outline = ResolveOutline(entries, scene);
 
             Handles = ResolveHandles(entries, scene);
 
@@ -170,24 +172,17 @@ namespace YMM43D.PreviewTool
 
             lastTurnsInThreeAxes = false;
 
-            lastGizmoStyle = GizmoMarker is not null || Handles is not null
-                ? GizmoStyle.Move
-                : SelectedBone(scene) is not null
-                    ? GizmoStyle.Turn
-                    : TransformGizmo.StyleOf(scene.Mode);
+            lastGizmoStyle = GizmoMarker is not null || Handles is not null ? GizmoStyle.Move : TransformGizmo.StyleOf(scene.Mode);
 
-            Gizmo = !TransformGizmo.ShowsHandles(scene.Mode)
+            Gizmo = !TransformGizmo.ShowsHandles(scene.Mode) || scene.ParentChoices is not null
                 ? null
+                : scene.IsPosing
+                ? FindBoneGizmo(scene, viewPose.Position, gizmoReach)
                 : Handles is { } handled
                 ? Sized(handled.Position, viewPose.Position, gizmoReach)
                 : GizmoMarker is { } placed
                 ? Sized(placed.Marker.Position, viewPose.Position, gizmoReach)
-                : SelectedBone(scene) is { } bone
-                    ? Sized(bone.Position, viewPose.Position, gizmoReach, BoneOrientation(bone), TransformGizmo.BoneRatio)
-                    : FindGizmo(scene, viewPose.Position, gizmoReach, lastGizmoStyle);
-
-            if (SelectedBone(scene) is not null)
-                lastTurnsInThreeAxes = true;
+                : FindGizmo(scene, viewPose.Position, gizmoReach, lastGizmoStyle);
 
             axisIndicator.Place(viewPose, width, height);
 
@@ -200,8 +195,8 @@ namespace YMM43D.PreviewTool
             lastHeight = height;
 
             composed = new ComposedFrame(
-                scene, projection, width, height, pixelScale, sceneCameraPose, screenTangent,
-                Bones, Outline, Handles, meshFrame, Gizmo, lastGizmoStyle, lastTurnsInThreeAxes, View);
+                scene, entries, projection, width, height, pixelScale, sceneCameraPose, screenTangent,
+                Bones, scene.ParentChoices is null ? ChosenBone?.Index ?? -1 : scene.HoveredParent, Handles, meshFrame, Gizmo, lastGizmoStyle, lastTurnsInThreeAxes, View);
         }
 
         public void ClearFrame() => composed = null;
@@ -219,7 +214,7 @@ namespace YMM43D.PreviewTool
 
             var scene = frame.Scene;
             var viewPose = scene.ViewPose;
-            var entries = Entries(scene);
+            var entries = frame.Entries;
             var casters = Casters(entries);
 
             var tone = scene.Lighting.Tone;
@@ -236,7 +231,7 @@ namespace YMM43D.PreviewTool
             context.ClearDepthStencilView(depthStencil, DepthStencilClearFlags.Depth, 1f, 0);
             context.RSSetViewport(new Viewport(0, 0, frame.Width * frame.PixelScale, frame.Height * frame.PixelScale));
 
-            var lit = SceneShadows.Build(device, context, scene.Lighting, casters, this, forPreview: true);
+            var lit = SceneShadows.Build(device, context, scene.Lighting, casters, this, viewPose.ViewMatrix, forPreview: true);
 
             var render = new Render3DContext(device, context, viewPose.ViewMatrix, frame.Projection, lit)
             {
@@ -251,10 +246,18 @@ namespace YMM43D.PreviewTool
 
             markers.Draw(render, scene.Markers, scene.SelectedMarker);
 
+            var isOnTop = false;
+
             try
             {
                 foreach (var (previewItem, drawContext) in entries)
                 {
+                    if (previewItem.Item.IsAlwaysOnTop && !isOnTop)
+                    {
+                        isOnTop = true;
+                        context.ClearDepthStencilView(depthStencil, DepthStencilClearFlags.Depth, 1f, 0);
+                    }
+
                     RenderStates.IsMeshMode = scene.ShowsMesh && IsModel(previewItem.Item);
 
                     var seeThrough = scene.IsEditingMesh && scene.XRay && scene.Selection.Contains(previewItem.Item);
@@ -275,16 +278,13 @@ namespace YMM43D.PreviewTool
                 context.RSSetViewport(new Viewport(0, 0, frame.Width * frame.PixelScale, frame.Height * frame.PixelScale));
             }
 
-            boneRenderer.Draw(render, frame.Bones, scene.SelectedBone);
-
-            if (frame.Outline is { } shownOutline)
-                outlineRenderer.Draw(render, shownOutline.Points, viewPose.Position);
+            boneRenderer.Draw(render, frame.Bones, frame.ChosenBone, scene.ParentLinks);
 
             if (frame.Handles is { } shownHandles)
-                outlineRenderer.Draw(render, shownHandles.Points, viewPose.Position);
+                handleRenderer.Draw(render, shownHandles.Points, new Vector2(frame.Width, frame.Height));
 
             if (frame.Mesh is { } mesh)
-                meshEditRenderer.Draw(render, mesh.ToWorld, mesh.Mesh, mesh.Selection, mesh.Overlay);
+                meshEditRenderer.Draw(render, mesh.ToWorld, mesh.Mesh, mesh.Selection, mesh.Overlay, new Vector2(frame.Width, frame.Height));
 
             if (frame.Gizmo is { } gizmo)
                 transformGizmo.Draw(render, gizmo, scene.ActiveHandle, frame.GizmoStyle, frame.TurnsInThreeAxes);
@@ -312,6 +312,7 @@ namespace YMM43D.PreviewTool
 
         private sealed record ComposedFrame(
             PreviewScene Scene,
+            List<(PreviewItem Item, DrawContext3D Context)> Entries,
             Matrix4x4 Projection,
             int Width,
             int Height,
@@ -319,7 +320,7 @@ namespace YMM43D.PreviewTool
             CameraPose SceneCameraPose,
             Vector2 ScreenTangent,
             IReadOnlyList<PreviewBone> Bones,
-            PreviewOutline? Outline,
+            int ChosenBone,
             PreviewHandles? Handles,
             MeshFrame? Mesh,
             TransformGizmo? Gizmo,
@@ -364,21 +365,7 @@ namespace YMM43D.PreviewTool
         }
 
         private static DrawContext3D Textured(I3DProvider provider, DrawContext3D context, ID3D11Device device)
-        {
-            if (provider is not I3DTextureProvider textureProvider || textureProvider.GetTexture(device) is not { } texture)
-                return context;
-
-            return new DrawContext3D
-            {
-                World = context.World,
-                Opacity = context.Opacity,
-                Blend = context.Blend,
-                IsAlwaysOnTop = context.IsAlwaysOnTop,
-                DepthOnly = context.DepthOnly,
-                Time = context.Time,
-                Texture = texture,
-            };
-        }
+            => provider is I3DTextureProvider textured && textured.GetTexture(device) is { } texture ? context with { Texture = texture } : context;
 
         private static (IVideoItem Item, FrameContext Time, Matrix4x4 World)? SinglePlacement(
             List<(PreviewItem Item, DrawContext3D Context)> entries, PreviewScene scene)
@@ -470,16 +457,7 @@ namespace YMM43D.PreviewTool
             return caster;
         }
 
-        private static DrawContext3D Faded(DrawContext3D context) => new()
-        {
-            World = context.World,
-            Opacity = context.Opacity * XRayOpacity,
-            Blend = context.Blend,
-            IsAlwaysOnTop = context.IsAlwaysOnTop,
-            DepthOnly = context.DepthOnly,
-            Time = context.Time,
-            Texture = context.Texture,
-        };
+        private static DrawContext3D Faded(DrawContext3D context) => context with { Opacity = context.Opacity * XRayOpacity };
 
         private static Vector3 Forward(in Matrix4x4 view)
             => Matrix4x4.Invert(view, out var camera) ? Straight(-new Vector3(camera.M31, camera.M32, camera.M33), -Vector3.UnitZ) : -Vector3.UnitZ;
@@ -491,28 +469,6 @@ namespace YMM43D.PreviewTool
 
             return (Straight(new Vector3(camera.M11, camera.M12, camera.M13), Vector3.UnitX), Straight(new Vector3(camera.M21, camera.M22, camera.M23), Vector3.UnitY));
         }
-
-        private static PreviewOutline? ResolveOutline(List<(PreviewItem Item, DrawContext3D Context)> entries, PreviewScene scene)
-        {
-            if (scene.Selection.Count != 1)
-                return null;
-
-            foreach (var selected in scene.Selection)
-            {
-                foreach (var (previewItem, context) in entries)
-                {
-                    if (!ReferenceEquals(previewItem.Item, selected))
-                        continue;
-
-                    if (PreviewOutline.Resolve(selected, context.Time, context.World) is { } found)
-                        return found;
-                }
-            }
-
-            return null;
-        }
-
-        public PreviewOutline? Outline { get; private set; }
 
         public PreviewHandles? Handles { get; private set; }
 
@@ -541,7 +497,7 @@ namespace YMM43D.PreviewTool
             if (Handles is not { } handles)
                 return -1;
 
-            var nearest = OutlineRenderer.GrabThreshold;
+            var nearest = HandleRenderer.GrabThreshold;
             var found = -1;
 
             for (var i = 0; i < handles.Points.Length; i++)
@@ -561,42 +517,30 @@ namespace YMM43D.PreviewTool
             return found;
         }
 
-        public int PickOutlinePoint(Vector2 position)
-        {
-            if (Outline is not { } outline)
-                return -1;
-
-            var nearest = OutlineRenderer.GrabThreshold;
-            var found = -1;
-
-            for (var i = 0; i < outline.Points.Length; i++)
-            {
-                if (ToScreen(outline.Points[i]) is not { } at)
-                    continue;
-
-                var distance = Vector2.Distance(position, at);
-
-                if (distance >= nearest)
-                    continue;
-
-                nearest = distance;
-                found = i;
-            }
-
-            return found;
-        }
-
         private static IReadOnlyList<PreviewBone> ResolveBones(List<(PreviewItem Item, DrawContext3D Context)> entries, PreviewScene scene)
         {
+            if (scene.ParentChoices is { } choices)
+            {
+                return
+                [
+                    .. entries
+                        .Where(entry => choices.Contains(entry.Item.Item))
+                        .DistinctBy(entry => entry.Item.Item)
+                        .Select(entry => BoneRig.Of(entry.Item.Item, entry.Context.Time, entry.Context.World))
+                        .OfType<BoneRig>()
+                        .SelectMany(rig => rig.Bones(false)),
+                ];
+            }
+
+            if (!scene.IsPosing && !scene.IsEditingMesh)
+                return [];
+
             foreach (var selected in scene.Selection)
             {
                 foreach (var (previewItem, context) in entries)
                 {
-                    if (!ReferenceEquals(previewItem.Item, selected))
-                        continue;
-
-                    if (BoneOverlay.Resolve(selected, context.Time, context.World, scene.IsEditingMesh) is { Count: > 0 } bones)
-                        return bones;
+                    if (ReferenceEquals(previewItem.Item, selected) && BoneRig.Of(selected, context.Time, context.World) is { } rig)
+                        return rig.Bones(scene.ShowsAllBones);
                 }
             }
 
@@ -607,50 +551,30 @@ namespace YMM43D.PreviewTool
             => item is ShapeItem { ShapeParameter: Model3DParameter }
             or TachieItem { Character.TachieCharacterParameter: Model3DCharacterParameter };
 
-        private PreviewBone? SelectedBone(PreviewScene scene)
-            => scene.SelectedBone >= 0 && scene.SelectedBone < Bones.Count ? Bones[scene.SelectedBone] : null;
-
-        private static Matrix4x4 BoneOrientation(in PreviewBone bone)
-        {
-            return bone.HandleOrientation(0f, 0f);
-        }
-
         public IReadOnlyList<PreviewBone> Bones { get; private set; } = [];
 
-        public int PickBone(Vector2 position)
-        {
-            var nearest = float.MaxValue;
-            var nearestHead = float.MaxValue;
-            var found = -1;
+        public PreviewBone? ChosenBone
+            => parentChoices is null && Bones is [var first, ..] && first.Host.Posing.IndexIn(first.Rig.Model) is >= 0 and var chosen && chosen < Bones.Count
+                ? Bones[chosen]
+                : null;
 
+        public List<int> PickBones(Vector2 position)
+            => [.. Reached(position)
+                .Where(bone => bone.Distance < BoneGrabThreshold)
+                .OrderBy(bone => MathF.Floor(bone.Distance / BoneTieBreak))
+                .ThenBy(bone => bone.ToHead)
+                .Select(bone => bone.Index)];
+
+        public int NearestBone(Vector2 position, IVideoItem item)
+            => Reached(position).Where(bone => ReferenceEquals(Bones[bone.Index].Item, item)).OrderBy(bone => bone.Distance).Select(bone => bone.Index).FirstOrDefault(-1);
+
+        private IEnumerable<(int Index, float Distance, float ToHead)> Reached(Vector2 position)
+        {
             for (var i = 0; i < Bones.Count; i++)
             {
-                if (ToScreen(Bones[i].Position) is not { } head)
-                    continue;
-
-                var distance = DistanceToSegment(position, head, ToScreen(Bones[i].Tail) ?? head);
-
-                if (distance >= BoneGrabThreshold)
-                    continue;
-
-                var toHead = Vector2.Distance(position, head);
-
-                var better = found < 0
-                    || distance < nearest - BoneTieBreak
-                    || (distance < nearest + BoneTieBreak
-                        && (Bones[i].HasChildren != Bones[found].HasChildren
-                            ? Bones[i].HasChildren
-                            : toHead < nearestHead));
-
-                if (!better)
-                    continue;
-
-                found = i;
-                nearest = MathF.Min(nearest, distance);
-                nearestHead = toHead;
+                if (Bones[i].IsShown && ToScreen(Bones[i].Position) is { } head)
+                    yield return (i, ScreenGeometry.DistanceToSegment(position, head, ToScreen(Bones[i].Tail) ?? head), Vector2.Distance(position, head));
             }
-
-            return found;
         }
 
         public const float BoneGrabThreshold = 10f;
@@ -705,6 +629,20 @@ namespace YMM43D.PreviewTool
             => reach is { } distance
                 ? TransformGizmo.AtDistance(origin, distance, orientation, ratio)
                 : TransformGizmo.Create(origin, cameraPosition, orientation, ratio);
+
+        private TransformGizmo? FindBoneGizmo(PreviewScene scene, in Vector3 cameraPosition, float? reach)
+        {
+            if (ChosenBone is not { } bone)
+                return null;
+
+            lastTurnsInThreeAxes = !bone.Rig.Model.Rig.IsTwist(bone.Index);
+
+            var axes = bone.Rig.AxesOf(bone.Index);
+
+            return lastGizmoStyle is GizmoStyle.Move
+                ? Sized(BonePull.Of(bone.Rig, bone.Index).Grip, cameraPosition, reach, scene.Space is GizmoSpace.Local ? axes : null, TransformGizmo.BoneRatio)
+                : Sized(bone.Position, cameraPosition, reach, axes, TransformGizmo.BoneRatio);
+        }
 
         private TransformGizmo? FindGizmo(PreviewScene scene, in Vector3 cameraPosition, float? reach, GizmoStyle style)
         {
@@ -833,26 +771,14 @@ namespace YMM43D.PreviewTool
             {
                 var next = corners[(i + 1) % 4];
 
-                if (IsInsideTriangle(position, apex, corners[i], next)
-                    || IsInsideTriangle(position, corners[0], corners[i], next))
+                if (ScreenGeometry.IsInsideTriangle(position, apex, corners[i], next)
+                    || ScreenGeometry.IsInsideTriangle(position, corners[0], corners[i], next))
                 {
                     return true;
                 }
             }
 
             return false;
-        }
-
-        private static bool IsInsideTriangle(in Vector2 point, in Vector2 a, in Vector2 b, in Vector2 c)
-        {
-            static float Side(in Vector2 from, in Vector2 to, in Vector2 point)
-                => (to.X - from.X) * (point.Y - from.Y) - (to.Y - from.Y) * (point.X - from.X);
-
-            var ab = Side(a, b, point);
-            var bc = Side(b, c, point);
-            var ca = Side(c, a, point);
-
-            return (ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f);
         }
 
         public PickRay? CreateRay(Vector2 position) => PickRay.FromScreen(position, lastWidth, lastHeight, lastViewProjection);
@@ -881,7 +807,7 @@ namespace YMM43D.PreviewTool
                     if (ToScreen(gizmo.AxisEnd(handle)) is not { } end)
                         continue;
 
-                    var distance = DistanceToSegment(position, origin, end);
+                    var distance = ScreenGeometry.DistanceToSegment(position, origin, end);
                     if (distance >= nearest)
                         continue;
 
@@ -906,7 +832,7 @@ namespace YMM43D.PreviewTool
                     if (ToScreen(gizmo.ScaleEnd(handle)) is not { } end)
                         continue;
 
-                    var distance = DistanceToSegment(position, origin, end);
+                    var distance = ScreenGeometry.DistanceToSegment(position, origin, end);
                     if (distance >= nearest)
                         continue;
 
@@ -937,7 +863,7 @@ namespace YMM43D.PreviewTool
                         continue;
                     }
 
-                    var distance = DistanceToSegment(position, from, to);
+                    var distance = ScreenGeometry.DistanceToSegment(position, from, to);
                     if (distance >= nearest)
                         continue;
 
@@ -961,26 +887,8 @@ namespace YMM43D.PreviewTool
                 corners[i] = corner;
             }
 
-            return IsInsideTriangle(position, corners[0], corners[1], corners[2])
-                || IsInsideTriangle(position, corners[0], corners[2], corners[3]);
-        }
-
-        private static bool IsInsideTriangle(Vector2 point, Vector2 a, Vector2 b, Vector2 c)
-        {
-            var first = Side(point, a, b);
-            var second = Side(point, b, c);
-            var third = Side(point, c, a);
-
-            return (first >= 0f && second >= 0f && third >= 0f)
-                || (first <= 0f && second <= 0f && third <= 0f);
-        }
-
-        private static float Side(Vector2 point, Vector2 from, Vector2 to)
-        {
-            var edge = to - from;
-            var offset = point - from;
-
-            return edge.X * offset.Y - edge.Y * offset.X;
+            return ScreenGeometry.IsInsideTriangle(position, corners[0], corners[1], corners[2])
+                || ScreenGeometry.IsInsideTriangle(position, corners[0], corners[2], corners[3]);
         }
 
         public WorldBounds? GetBounds(IReadOnlyCollection<IVideoItem>? items)
@@ -1019,19 +927,6 @@ namespace YMM43D.PreviewTool
             return new Vector2((ndc.X + 1f) * lastWidth / 2f, (1f - ndc.Y) * lastHeight / 2f);
         }
 
-        private static float DistanceToSegment(in Vector2 point, in Vector2 from, in Vector2 to)
-        {
-            var span = to - from;
-            var lengthSquared = span.LengthSquared();
-
-            if (lengthSquared < 1e-6f)
-                return Vector2.Distance(point, from);
-
-            var rate = Math.Clamp(Vector2.Dot(point - from, span) / lengthSquared, 0f, 1f);
-
-            return Vector2.Distance(point, from + span * rate);
-        }
-
         private PickTarget? ResolvePick(Vector2 position)
         {
             if (CreateRay(position) is not { } cast)
@@ -1041,16 +936,19 @@ namespace YMM43D.PreviewTool
 
             foreach (var target in pickTargets)
             {
-                if (target.Item.IsLocked)
+                if (parentChoices is { } choices ? !choices.Contains(target.Item) : target.Item.IsLocked)
                     continue;
 
                 if (cast.IntersectBox(target.Bounds, target.World) is { } distance)
-                    hits.Add((target.Provider is I3DBackdrop ? float.MaxValue : distance, target));
+                    hits.Add((distance, target));
             }
 
-            hits.Sort((left, right) => left.Distance.CompareTo(right.Distance));
+            var ordered = hits
+                .OrderBy(hit => hit.Target.Provider is I3DBackdrop)
+                .ThenByDescending(hit => hit.Target.Item.IsAlwaysOnTop)
+                .ThenBy(hit => hit.Distance);
 
-            foreach (var (_, target) in hits)
+            foreach (var (_, target) in ordered)
             {
                 if (DrawsAt(position, target))
                     return target;
@@ -1097,21 +995,15 @@ namespace YMM43D.PreviewTool
                     context.Unmap(staging, 0);
                 }
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                FaultLog.Once("クリックした場所の画素を確かめられませんでした。", error);
+
                 return true;
             }
         }
 
-        private static DrawContext3D AsOpaque(DrawContext3D context) => new()
-        {
-            World = context.World,
-            Opacity = 1f,
-            Blend = Graphics.BlendMode.Normal,
-            IsAlwaysOnTop = context.IsAlwaysOnTop,
-            Time = context.Time,
-            Texture = context.Texture,
-        };
+        private static DrawContext3D AsOpaque(DrawContext3D context) => context with { Opacity = 1f, Blend = Graphics.BlendMode.Normal, DepthOnly = false };
 
         private void EnsurePickSurface(ID3D11Device device)
         {
@@ -1160,7 +1052,7 @@ namespace YMM43D.PreviewTool
             using var texture = resource.QueryInterface<ID3D11Texture2D>();
             var description = texture.Description;
 
-            return toneMapper.Prepare(device, (int)description.Width, (int)description.Height);
+            return toneMapper.Prepare(device, description.Width, description.Height);
         }
 
         public void Dispose()
@@ -1172,7 +1064,7 @@ namespace YMM43D.PreviewTool
             cameraGizmo.Dispose();
             boneRenderer.Dispose();
             markers.Dispose();
-            outlineRenderer.Dispose();
+            handleRenderer.Dispose();
             meshEditRenderer.Dispose();
             overlayRenderer.Dispose();
             transformGizmo.Dispose();
