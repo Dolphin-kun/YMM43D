@@ -149,6 +149,8 @@ float3 Specular(float3 n, float3 toLight, float3 toEye, float3 f0, float roughne
     return Schlick(f0, dot(toEye, halfway)) * (SurfacePi * spot * hidden / (4.0 * facing));
 }
 
+static const float ShadowRamp = 0.33;
+
 void GatherSurface(
     float3 n,
     float3 world,
@@ -157,13 +159,17 @@ void GatherSurface(
     float3 toEye,
     float3 f0,
     float roughness,
+    float2 ramp,
     out float3 sum,
-    out float3 shine)
+    out float3 shine,
+    out float3 full)
 {
     sum = float3(0.0, 0.0, 0.0);
     shine = float3(0.0, 0.0, 0.0);
+    full = float3(0.0, 0.0, 0.0);
 
     int count = (int)LightCount;
+    float2 edge = max(ramp, float2(0.0, ShadowRamp));
 
     for (int i = 0; i < count; i++)
     {
@@ -175,15 +181,18 @@ void GatherSurface(
         if (light.Vector.w > 0.5)
             fade = LightFalloff(light, world, toLight);
 
-        float lambert = saturate(dot(n, toLight) + ToonShift);
-
-        if (lambert <= 0.0 || fade <= 0.0)
-            continue;
-
-        float shadow = ShadowAt(light, world, worldDx, worldDy, n, lambert);
+        float facing = dot(n, toLight) + ToonShift;
+        float level = saturate((facing - edge.x) / (edge.y - edge.x));
         float3 received = light.Color.rgb * fade;
 
-        sum += received * Tone(lambert * shadow);
+        full += received;
+
+        if (level <= 0.0 || fade <= 0.0)
+            continue;
+
+        float shadow = ShadowAt(light, world, worldDx, worldDy, n, saturate(facing));
+
+        sum += received * Tone(level * shadow);
         shine += received * shadow * Specular(n, toLight, toEye, f0, roughness);
     }
 }

@@ -17,14 +17,14 @@ namespace Backlight3D
         private const int DepthSlot = 4;
 
         private readonly Backlight3DParameter parameter = parameter;
-        private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> pipelines = new(device => CreatePipeline(device, "BacklightPixel.hlsl"));
-        private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> spreads = new(device => CreatePipeline(device, "BacklightSpread.hlsl"));
+        private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> pipelines = new(device => CreatePipeline(device, "BacklightPixel"));
+        private readonly DeviceResourceCache<RenderPipeline<TransformConstants>> spreads = new(device => CreatePipeline(device, "BacklightSpread"));
 
         private Scratch? scratch;
         private (int Width, int Height) screen;
 
         private static RenderPipeline<TransformConstants> CreatePipeline(ID3D11Device device, string pixelShader)
-            => new(device, new PlaneMesh(device), new ShaderMaterial(device, typeof(Backlight3DSource).Assembly, "BacklightVertex.hlsl", "VSMain", pixelShader, "main"));
+            => new(device, new PlaneMesh(device), new ShaderMaterial(device, typeof(Backlight3DSource).Assembly, "BacklightVertex", pixelShader));
 
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
@@ -114,10 +114,8 @@ namespace Backlight3D
                     if (viewports.Length > 0)
                         context.RSSetViewports(viewports);
 
-                    context.PSSetShaderResource(DepthSlot, small.View);
-
                     if (spreads.TryGet(render.Device, out var spread))
-                        spread.Draw(context, render.CreateConstants(Matrix4x4.Identity, 1f, unlit: true), constants, settings);
+                        spread.Draw(context, render.CreateConstants(Matrix4x4.Identity, 1f, unlit: true), constants, settings with { Texture = small.View });
                 }
             }
             finally

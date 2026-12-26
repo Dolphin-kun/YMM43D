@@ -4,7 +4,7 @@ using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 
-namespace YMM43D.Plugin
+namespace YMM43D.Plugin.Deform
 {
     [StructLayout(LayoutKind.Sequential)]
     public struct DeformSolidVertex(Vector3 position, Color4 color, Vector3 normal, Vector3 piece, Vector2 texCoord, float textured)

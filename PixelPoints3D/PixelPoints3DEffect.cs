@@ -4,7 +4,6 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -15,7 +14,6 @@ namespace PixelPoints3D
     public class PixelPoints3DEffect : VideoEffect3DBase, ISceneRotation3D
     {
         private const string Grid = "点群3D";
-        private const string Shape = "形";
         private const string Deform = "変形";
         private const string Scatter = "ばらつき";
         private const string Place = "配置";
@@ -42,30 +40,30 @@ namespace PixelPoints3D
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Threshold { get; } = new(50, 0, 100);
 
-        [Display(GroupName = Shape, Name = "点を描く", Description = "格子の各点に粒を描きます")]
+        [Display(GroupName = Grid, Name = "点", Description = "格子の各点に粒を描きます")]
         [ToggleSlider]
         public bool DrawPoints { get; set => Set(ref field, value); } = true;
 
-        [Display(GroupName = Shape, Name = "線を描く", Description = "隣り合う点どうしを線でつなぎます")]
+        [Display(GroupName = Grid, Name = "線", Description = "隣り合う点どうしを線でつなぎます")]
         [ToggleSlider]
         public bool DrawLines { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Shape, Name = "面を描く", Description = "隣り合う4点を三角形2枚で埋めます")]
+        [Display(GroupName = Grid, Name = "面", Description = "隣り合う4点を三角形2枚で埋めます")]
         [ToggleSlider]
         public bool DrawFaces { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Shape, Name = "陰影", Description = "光源にしたがって陰影をつけます")]
+        [Display(GroupName = Grid, Name = "陰影", Description = "光源にしたがって陰影をつけます")]
         [ToggleSlider]
         public bool IsLit { get => !IsUnlit; set => IsUnlit = !value; }
 
         public bool IsUnlit { get; set => Set(ref field, value, nameof(IsUnlit), nameof(IsLit)); }
 
-        [Display(GroupName = Shape, Name = "つや", Description = "光が映り込んだ明るい点の強さ")]
+        [Display(GroupName = Grid, Name = "つや", Description = "光が映り込んだ明るい点の強さ")]
         [AnimationSlider("F0", "%", 0, 100)]
         [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
         public Animation Gloss { get; } = new(0, 0, 1000);
 
-        [Display(GroupName = Shape, Name = "つやの鋭さ", Description = "映り込んだ明るい点の締まり具合")]
+        [Display(GroupName = Grid, Name = "つやの鋭さ", Description = "映り込んだ明るい点の締まり具合")]
         [AnimationSlider("F0", "%", 0, 100)]
         [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
         public Animation GlossSharpness { get; } = new(50, 0, 100);
@@ -97,7 +95,7 @@ namespace PixelPoints3D
         [ShowPropertyEditorWhen(nameof(IsDeformed), true)]
         public DeformAxis DeformAxis { get; set => Set(ref field, value); } = DeformAxis.Y;
 
-        [Display(GroupName = Deform, Name = "周期", Description = "波1つ分の長さ")]
+        [Display(GroupName = Deform, Name = "波長", Description = "波1つ分の長さ")]
         [AnimationSlider("F1", "px", 10, 1000)]
         [ShowPropertyEditorWhen(nameof(IsWave), true)]
         public Animation DeformPeriod { get; } = new(200, 1, 100000);
@@ -119,7 +117,7 @@ namespace PixelPoints3D
         [AnimationSlider("F1", "px", -500, 500)]
         public Animation ScatterZ { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Scatter, Name = "シード", Description = "ばらつき方を決める乱数の種")]
+        [Display(GroupName = Scatter, Name = "シード", Description = "ばらつき方を変える番号")]
         [AnimationSlider("F0", "", 0, 100)]
         public Animation Seed { get; } = new(0, 0, 10000);
 
@@ -173,8 +171,6 @@ namespace PixelPoints3D
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new PixelPoints3DProcessor(this, devices));
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [SpacingX, SpacingY, SpacingZ, Depth, Threshold, .. PointSettings, .. LineSettings, .. FaceSettings, DeformAmount, DeformPeriod, DeformPhase, ScatterX, ScatterY, ScatterZ, Seed, PositionX, PositionY, PositionZ, Scale, RotationX, RotationY, RotationZ, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+            => [.. base.GetAnimatables(), SpacingX, SpacingY, SpacingZ, Depth, Threshold, .. PointSettings, .. LineSettings, .. FaceSettings, DeformAmount, DeformPeriod, DeformPhase, ScatterX, ScatterY, ScatterZ, Seed, PositionX, PositionY, PositionZ, Scale, RotationX, RotationY, RotationZ, Gloss, GlossSharpness];
     }
 }

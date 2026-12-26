@@ -3,15 +3,14 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Plugin.Shape;
+using YukkuriMovieMaker.Json;
 using YukkuriMovieMaker.Project;
 using YukkuriMovieMaker.Settings;
 
 namespace YMM43D.Project.Sky
 {
-    public sealed class SkyboxParameter(SharedDataStore? store) : ShapeParameter3DBase(store), ISceneSky
+    public sealed class SkyboxParameter(SharedDataStore? store) : ShapeParameter3DBase(store), ISceneSky, IFileItem
     {
         private const string Sky = "";
 
@@ -19,7 +18,7 @@ namespace YMM43D.Project.Sky
         [FileSelector(FileGroupType.None, CustomFilterName = "風景の画像", CustomFilterValue = "*.hdr;*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.tif;*.tiff")]
         public string Image { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
 
-        [Display(GroupName = Sky, Name = "背景に描く", Description = "空を背景に描き、タイムラインのいちばん上のレイヤーに置くとほかの 3D アイテムとの境目がきれいになります")]
+        [Display(GroupName = Sky, Name = "背景表示", Description = "空を背景に描き、タイムラインのいちばん上のレイヤーに置くとほかの 3D アイテムとの境目がきれいになります")]
         [ToggleSlider]
         public bool IsShown { get; set => Set(ref field, value); } = true;
 
@@ -51,48 +50,34 @@ namespace YMM43D.Project.Sky
 
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new SkyboxSource(devices, this);
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Brightness, Turn, Blur, Ambient, CameraSyncAnimation, .. PivotAnimatables];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Brightness, Turn, Blur, Ambient];
 
-        public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
+        public IEnumerable<string> GetFiles() => FileItems.Listed(Image);
 
-        public override IEnumerable<string> CreateShapeItemExoFilter(int keyFrameIndex, ExoOutputDescription desc) => [];
+        public void ReplaceFile(string from, string to) => Image = FileItems.Moved(Image, from, to);
 
-        protected override void LoadSharedData(SharedDataStore store) => store.Load<SharedData>()?.CopyTo(this);
+        public IEnumerable<TimelineResource> GetResources() => GetFiles().ToResources(TimelineResourceType.Image);
 
-        protected override void SaveSharedData(SharedDataStore store) => store.Save(new SharedData(this));
-
-        private sealed class SharedData
+        protected override void SaveSharedData(SharedDataStore store)
         {
-            public string Image { get; set; } = string.Empty;
-            public bool IsShown { get; set; } = true;
-            public Animation Brightness { get; } = new(100, 0, 100000);
-            public Animation Turn { get; } = new(0, -100000, 100000);
-            public Animation Blur { get; } = new(0, 0, 100);
-            public Animation Ambient { get; } = new(0, 0, 100);
+            base.SaveSharedData(store);
+            store.Save(Json.GetClone(this)!);
+        }
 
-            public SharedData()
-            {
-            }
+        protected override void LoadSharedData(SharedDataStore store)
+        {
+            if (store.Load<SkyboxParameter>() is { } saved)
+                CopyFrom(saved);
 
-            public SharedData(SkyboxParameter from)
-            {
-                Image = from.Image;
-                IsShown = from.IsShown;
-                Brightness.CopyFrom(from.Brightness);
-                Turn.CopyFrom(from.Turn);
-                Blur.CopyFrom(from.Blur);
-                Ambient.CopyFrom(from.Ambient);
-            }
+            base.LoadSharedData(store);
+        }
 
-            public void CopyTo(SkyboxParameter onto)
-            {
-                onto.Image = Image;
-                onto.IsShown = IsShown;
-                onto.Brightness.CopyFrom(Brightness);
-                onto.Turn.CopyFrom(Turn);
-                onto.Blur.CopyFrom(Blur);
-                onto.Ambient.CopyFrom(Ambient);
-            }
+        private void CopyFrom(SkyboxParameter saved)
+        {
+            CopyAnimationsFrom(saved);
+
+            Image = saved.Image;
+            IsShown = saved.IsShown;
         }
     }
 }

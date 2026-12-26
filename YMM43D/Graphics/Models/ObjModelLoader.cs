@@ -39,6 +39,7 @@ namespace YMM43D.Graphics.Models
             var normals = new List<Vector3>();
             var materials = new Dictionary<string, Material>(StringComparer.Ordinal);
             var images = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var files = new NearbyFiles();
             var hasLibrary = false;
             var triedSibling = false;
 
@@ -75,7 +76,7 @@ namespace YMM43D.Graphics.Models
                         break;
 
                     case "mtllib":
-                        foreach (var library in Libraries(line, parts, directory))
+                        foreach (var library in Libraries(line, parts, directory, files))
                         {
                             ReadMaterials(library, materials);
                             hasLibrary = true;
@@ -100,10 +101,10 @@ namespace YMM43D.Graphics.Models
 
                         builder.BeginPart(
                             material.Color,
-                            ImageOf(material, material.Texture, directory, images, builder),
+                            ImageOf(material, material.Texture, directory, images, files, builder),
                             name,
                             name,
-                            surface: SurfaceOf(material, directory, images, builder));
+                            surface: SurfaceOf(material, directory, images, files, builder));
                         shared.Clear();
                         break;
 
@@ -224,9 +225,9 @@ namespace YMM43D.Graphics.Models
             return index;
         }
 
-        private static IEnumerable<string> Libraries(string line, string[] parts, string directory)
+        internal static IEnumerable<string> Libraries(string line, string[] parts, string directory, NearbyFiles files)
         {
-            if (FindFile(RestOf(line), [directory]) is { } whole)
+            if (files.Find(RestOf(line), directory) is { } whole)
             {
                 yield return whole;
                 yield break;
@@ -234,7 +235,7 @@ namespace YMM43D.Graphics.Models
 
             for (var i = 1; i < parts.Length; i++)
             {
-                if (FindFile(parts[i], [directory]) is { } library)
+                if (files.Find(parts[i], directory) is { } library)
                     yield return library;
             }
         }
@@ -357,10 +358,10 @@ namespace YMM43D.Graphics.Models
             return reference.Length > 0 ? reference : null;
         }
 
-        private static ModelSurface SurfaceOf(Material material, string modelDirectory, Dictionary<string, int> images, ModelBuilder builder)
+        private static ModelSurface SurfaceOf(Material material, string modelDirectory, Dictionary<string, int> images, NearbyFiles files, ModelBuilder builder)
         {
-            var bump = ImageOf(material, material.Bump, modelDirectory, images, builder);
-            var glow = ImageOf(material, material.Glow, modelDirectory, images, builder);
+            var bump = ImageOf(material, material.Bump, modelDirectory, images, files, builder);
+            var glow = ImageOf(material, material.Glow, modelDirectory, images, files, builder);
             var color = material.GlowColor;
 
             if (glow >= 0 && color == Vector3.Zero)
@@ -372,7 +373,7 @@ namespace YMM43D.Graphics.Models
             return ModelSurface.Default with { BumpImage = bump, GlowImage = glow, Glow = color };
         }
 
-        private static int ImageOf(Material material, string? wanted, string modelDirectory, Dictionary<string, int> images, ModelBuilder builder)
+        private static int ImageOf(Material material, string? wanted, string modelDirectory, Dictionary<string, int> images, NearbyFiles files, ModelBuilder builder)
         {
             if (wanted is not { } texture)
                 return -1;
@@ -382,28 +383,12 @@ namespace YMM43D.Graphics.Models
             if (images.TryGetValue(key, out var index))
                 return index;
 
-            index = -1;
+            if (Alternatives(texture).Select(candidate => files.Find(candidate, material.Directory, modelDirectory)).FirstOrDefault(found => found is not null) is { } path)
+                return images[key] = builder.AddImage(path, () => ModelImageDecoder.DecodeFile(path));
 
-            foreach (var candidate in Alternatives(texture))
-            {
-                if (FindFile(candidate, [material.Directory, modelDirectory]) is not { } path)
-                    continue;
+            Trace.TraceWarning($"[YMM43D] 3Dモデルの画像 {texture} が見つかりません。");
 
-                try
-                {
-                    index = builder.AddImage(ModelImageDecoder.DecodeFile(path));
-                    break;
-                }
-                catch (Exception error)
-                {
-                    Trace.TraceWarning($"[YMM43D] 3Dモデルの画像 {path} を読み込めませんでした。{error.Message}");
-                }
-            }
-
-            if (index < 0)
-                Trace.TraceWarning($"[YMM43D] 3Dモデルの画像 {texture} が見つかりません。");
-
-            return images[key] = index;
+            return images[key] = -1;
         }
 
         private static IEnumerable<string> Alternatives(string texture)
@@ -417,54 +402,6 @@ namespace YMM43D.Graphics.Models
                 if (!other.Equals(extension, StringComparison.OrdinalIgnoreCase))
                     yield return texture[..^extension.Length] + other;
             }
-        }
-
-        internal static string? FindFile(string reference, string[] directories)
-        {
-            var cleaned = reference.Trim().Trim('"')
-                .Replace('\\', Path.DirectorySeparatorChar)
-                .Replace('/', Path.DirectorySeparatorChar);
-
-            if (cleaned.Length == 0)
-                return null;
-
-            try
-            {
-                foreach (var directory in directories)
-                {
-                    var direct = Path.Combine(directory, cleaned);
-
-                    if (File.Exists(direct))
-                        return Path.GetFullPath(direct);
-                }
-
-                var name = Path.GetFileName(cleaned);
-
-                if (name.Length == 0 || name.IndexOfAny(['*', '?']) >= 0)
-                    return null;
-
-                var options = new EnumerationOptions
-                {
-                    RecurseSubdirectories = true,
-                    MaxRecursionDepth = 2,
-                    IgnoreInaccessible = true,
-                    MatchCasing = MatchCasing.CaseInsensitive,
-                };
-
-                foreach (var directory in directories.Distinct(StringComparer.OrdinalIgnoreCase))
-                {
-                    if (Directory.Exists(directory)
-                        && Directory.EnumerateFiles(directory, name, options).FirstOrDefault() is { } nearby)
-                    {
-                        return nearby;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
-
-            return null;
         }
 
         private static string RestOf(string line)

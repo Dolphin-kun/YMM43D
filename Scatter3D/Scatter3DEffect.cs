@@ -4,14 +4,13 @@ using YMM43D.Controls.ItemPicker;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
 
 namespace Scatter3D
 {
     [VideoEffect("散布3D", [VideoEffect3DCategories.Preview3D], ["散布", "ばらまく", "敷き詰める", "植える", "草", "芝生", "草原", "石", "小石", "森", "表面", "複製", "scatter", "instance", "grass"])]
-    public sealed class Scatter3DEffect : VideoEffect3DBase, I3DIgnoresSourceImage
+    public sealed class Scatter3DEffect : VideoEffect3DBase, I3DIgnoresSourceImage, IItemReference
     {
         public const int MaxCount = 100000;
 
@@ -19,7 +18,9 @@ namespace Scatter3D
 
         public override string Label => "散布3D";
 
-        [Display(GroupName = Placement, Name = "置く面", Description = "このアイテムをばらまく先の面になる 3D のアイテム")]
+        bool I3DIgnoresSourceImage.IgnoresImageOf(I3DProvider solid) => true;
+
+        [Display(GroupName = Placement, Name = "配置面", Description = "このアイテムをばらまく先の面になる 3D のアイテム")]
         [ItemPicker]
         public string SurfaceId { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
 
@@ -28,7 +29,7 @@ namespace Scatter3D
         [Range(1, MaxCount)]
         public int Count { get; set => Set(ref field, Math.Clamp(value, 1, MaxCount)); } = 1000;
 
-        [Display(GroupName = Placement, Name = "面に沿わせる", Description = "0% でまっすぐ上に、100% で面の向きにそろえて立てます")]
+        [Display(GroupName = Placement, Name = "面への整列", Description = "0% でまっすぐ上に、100% で面の向きにそろえて立てます")]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Follow { get; } = new(0, 0, 100);
 
@@ -48,7 +49,7 @@ namespace Scatter3D
         [ToggleSlider]
         public bool FacesCamera { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Placement, Name = "シード値", Description = "配置を決める乱数の種")]
+        [Display(GroupName = Placement, Name = "シード", Description = "配置のされ方を変える番号")]
         [TextBoxSlider("F0", "", 0, 1000)]
         [Range(0, int.MaxValue)]
         public int Seed { get; set => Set(ref field, Math.Max(0, value)); }
@@ -59,10 +60,14 @@ namespace Scatter3D
 
         public bool IsUnlit { get; set => Set(ref field, value, nameof(IsUnlit), nameof(IsLit)); }
 
+        public void Repoint(string from, string to)
+        {
+            if (SurfaceId == from)
+                SurfaceId = to;
+        }
+
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Scatter3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Follow, SizeVariation, SpinVariation, TiltVariation, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Follow, SizeVariation, SpinVariation, TiltVariation];
     }
 }

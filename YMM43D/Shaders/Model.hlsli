@@ -11,8 +11,10 @@ Texture2D glowMap   : register(t6);
 Texture2D feelMap   : register(t7);
 Texture2D shadeMap  : register(t8);
 Texture2D mirrorMap : register(t9);
+Texture2D sphereMap : register(t12);
 
 SamplerState samp : register(s0);
+SamplerState sphereSamp : register(s3);
 
 cbuffer ModelConstants : register(b1)
 {
@@ -23,6 +25,10 @@ cbuffer ModelConstants : register(b1)
     float4 Feel;
     float4 Mirror;
     float4 Tune;
+    float4 SecondUv;
+    float4 Cel;
+    float4 CameraUp;
+    float4 Ramp;
 };
 
 #define UvScale       Uv.xy
@@ -30,11 +36,13 @@ cbuffer ModelConstants : register(b1)
 #define UvSpin        Bump.x
 #define BumpScale     Bump.y
 #define HasBump       Bump.z
+#define CutsOut       Bump.w
 #define HasGlow       Glow.a
 #define HasShade      Shade.a
 #define Metallic      Feel.x
 #define Roughness     Feel.y
 #define HasFeel       Feel.z
+#define SpecularAmount Feel.w
 #define MirrorAmount  Mirror.x
 #define MirrorLevels  Mirror.y
 #define MirrorAmbient Mirror.z
@@ -43,6 +51,15 @@ cbuffer ModelConstants : register(b1)
 #define Smoothness    Tune.y
 #define MirrorTurn    Tune.z
 #define MirrorStrength Tune.w
+#define BumpSecond    SecondUv.x
+#define GlowSecond    SecondUv.y
+#define FeelSecond    SecondUv.z
+#define ShadeSecond   SecondUv.w
+#define IsCel         Cel.x
+#define HasSphere     Cel.y
+#define SphereAdds    Cel.z
+
+static const float CelDepth = 1.5;
 
 struct MODEL_IN
 {
@@ -51,6 +68,7 @@ struct MODEL_IN
     float2 Tex : TEXCOORD0;
     float3 Nrm : NORMAL;
     float4 Tan : TANGENT;
+    float2 Sec : TEXCOORD1;
 };
 
 struct MODEL_PS
@@ -61,9 +79,10 @@ struct MODEL_PS
     float3 Nrm   : NORMAL;
     float3 World : TEXCOORD1;
     float4 Tan   : TANGENT;
+    float2 Sec   : TEXCOORD2;
 };
 
-MODEL_PS MakeModelVertex(float3 position, float4 color, float2 texCoord, float3 normal, float4 tangent, uint instance)
+MODEL_PS MakeModelVertex(float3 position, float4 color, float2 texCoord, float3 normal, float4 tangent, float2 second, uint instance)
 {
     MODEL_PS output;
     output.World = PlaceInstance(mul(float4(position, 1.0), World), instance).xyz;
@@ -72,6 +91,7 @@ MODEL_PS MakeModelVertex(float3 position, float4 color, float2 texCoord, float3 
     output.Tex = texCoord;
     output.Nrm = PlaceInstance(float4(mul(float4(normal, 0.0), NormalMatrix).xyz, 0.0), instance).xyz;
     output.Tan = float4(PlaceInstance(mul(float4(tangent.xyz, 0.0), World), instance).xyz, tangent.w);
+    output.Sec = second;
     return output;
 }
 
@@ -122,14 +142,22 @@ float3 MirrorAt(float3 direction, float level)
     return mirrorMap.SampleLevel(samp, MirrorUv(direction), level).rgb * MirrorStrength;
 }
 
-float3 LightModel(MODEL_PS input, float2 uv, float3 lit, float3 shade, float3 worldDx, float3 worldDy)
+float3 SphereAt(float3 n, float3 toEye)
+{
+    float3 right = normalize(cross(CameraUp.xyz, toEye));
+    float3 up = cross(toEye, right);
+
+    return sphereMap.Sample(sphereSamp, float2(dot(n, right), -dot(n, up)) * 0.5 + 0.5).rgb;
+}
+
+float3 LightModel(MODEL_PS input, float2 uv, float2 second, float3 lit, float3 shade, float3 worldDx, float3 worldDy)
 {
     float metallic = Metallic;
     float roughness = Roughness;
 
     if (HasFeel > 0.5)
     {
-        float4 feel = feelMap.Sample(samp, uv);
+        float4 feel = feelMap.Sample(samp, FeelSecond > 0.5 ? second : uv);
 
         roughness *= feel.g;
         metallic *= feel.b;
@@ -139,16 +167,26 @@ float3 LightModel(MODEL_PS input, float2 uv, float3 lit, float3 shade, float3 wo
     roughness = saturate(roughness - Smoothness);
 
     float3 toEye;
-    float3 n = BumpNormal(FaceCamera(input.Nrm, input.World, toEye), input.Tan, uv);
+    float3 facing = FaceCamera(input.Nrm, input.World, toEye);
+    float3 n = BumpNormal(IsCel > 0.5 ? normalize(input.Nrm) : facing, input.Tan, BumpSecond > 0.5 ? second : uv);
+
+    if (HasSphere > 0.5)
+    {
+        float3 ball = SphereAt(n, toEye);
+
+        lit = SphereAdds > 0.5 ? lit + ball : lit * ball;
+        shade = SphereAdds > 0.5 ? shade + ball * Shade.rgb : shade * ball;
+    }
 
     float3 f0 = lerp(float3(0.04, 0.04, 0.04), lit, metallic);
 
     float3 sum;
     float3 shine;
-    GatherSurface(n, input.World, worldDx, worldDy, toEye, f0, roughness, sum, shine);
+    float3 full;
+    GatherSurface(n, input.World, worldDx, worldDy, toEye, f0, roughness, Ramp.xy, sum, shine, full);
 
     float shadow = OcclusionAt(input.Pos);
-    float3 ambient = AmbientOf(n) * shadow;
+    float3 ambient = AmbientOf(n);
     float3 bounce = reflect(-toEye, n);
     float3 around = AmbientOf(bounce) * shadow;
 
@@ -160,9 +198,21 @@ float3 LightModel(MODEL_PS input, float2 uv, float3 lit, float3 shade, float3 wo
         around = lerp(around, MirrorAt(bounce, saturate(roughness) * max(MirrorLevels - 1.0, 0.0)), saturate(MirrorAmount));
     }
 
-    float matte = 1.0 - metallic;
+    float3 body = shade * ambient * shadow + lit * sum;
 
-    return (shade * ambient + lit * sum) * matte + shine + around * Reflectance(f0, roughness, saturate(dot(n, toEye)));
+    if (IsCel > 0.5)
+    {
+        float3 deep = max(lit - (lit - shade) * CelDepth, 0.0);
+        float3 total = ambient + full;
+        float over = max(max(total.r, max(total.g, total.b)), 1.0);
+
+        body = (lit * (ambient * shadow + sum) + deep * (full - sum)) / over;
+    }
+
+    float matte = 1.0 - metallic;
+    float gloss = max(lerp(SpecularAmount, 1.0, metallic), IsCel * max(Smoothness, saturate(MirrorAmount)));
+
+    return body * matte + shine * gloss + around * Reflectance(f0, roughness, saturate(dot(n, toEye))) * gloss;
 }
 
 float4 ShadeModel(MODEL_PS input)
@@ -171,6 +221,7 @@ float4 ShadeModel(MODEL_PS input)
     float3 worldDy = ddy(input.World);
 
     float2 uv = PlaceUv(input.Tex);
+    float2 second = PlaceUv(input.Sec);
     float4 color = input.Col * Unpremultiply(tex.Sample(samp, uv));
 
     clip(color.a - AlphaCutoff);
@@ -181,21 +232,21 @@ float4 ShadeModel(MODEL_PS input)
     float3 lit = color.rgb;
 
     float3 shade = HasShade > 0.5
-        ? input.Col.rgb * Unpremultiply(shadeMap.Sample(samp, uv)).rgb * Shade.rgb
+        ? input.Col.rgb * Unpremultiply(shadeMap.Sample(samp, ShadeSecond > 0.5 ? second : uv)).rgb * Shade.rgb
         : lit * Shade.rgb;
 
     float3 glow = Glow.rgb;
 
     if (HasGlow > 0.5)
-        glow *= Unpremultiply(glowMap.Sample(samp, uv)).rgb;
+        glow *= Unpremultiply(glowMap.Sample(samp, GlowSecond > 0.5 ? second : uv)).rgb;
 
     float3 result = lit;
 
     if (Unlit <= 0.5 && dot(input.Nrm, input.Nrm) >= 1e-8)
-        result = LightModel(input, uv, lit, shade, worldDx, worldDy);
+        result = LightModel(input, uv, second, lit, shade, worldDx, worldDy);
 
     color.rgb = ApplyFog(result + glow, input.World);
-    color.a *= Opacity;
+    color.a = max(color.a, CutsOut) * Opacity;
     return color;
 #endif
 }

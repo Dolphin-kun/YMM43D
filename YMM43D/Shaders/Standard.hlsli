@@ -33,13 +33,6 @@ PS_IN MakeVertex(float3 position, float4 color, float2 texCoord, float3 normal, 
     return output;
 }
 
-#ifndef YMM43D_CUSTOM_VERTEX_SHADER
-PS_IN VSMain(VS_IN input, uint instance : SV_InstanceID)
-{
-    return MakeVertex(input.Pos, input.Col, input.Tex, input.Nrm, instance);
-}
-#endif
-
 float4 Shade(float4 color, PS_IN input)
 {
     clip(color.a - AlphaCutoff);

@@ -9,7 +9,7 @@ namespace YMM43D.Commons
 
         public bool IsWanted => Strength > 0f;
 
-        public bool IsPlaced => Slice >= 0;
+        public bool IsPlaced => IsWanted && Slice >= 0;
 
         public float RadiusFor(int resolution) => (SharpTexels + (SoftTexels - SharpTexels) * Softness) / Math.Max(resolution, 1);
     }

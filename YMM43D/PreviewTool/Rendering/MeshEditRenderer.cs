@@ -27,6 +27,9 @@ namespace YMM43D.PreviewTool.Rendering
         private static readonly Color4 CutColor = new(1f, 0.88f, 0.1f, 1f);
 
         private const float WeightOpacity = 0.8f;
+        private const float LiftRatio = 1.5f;
+        private const float VertexDot = 3.5f;
+        private const float FaceDot = 2.5f;
 
         public const float MarkerRatio = 0.009f;
         public const float HandleReach = 22f;
@@ -41,32 +44,55 @@ namespace YMM43D.PreviewTool.Rendering
             resources = new DeviceResourceCache<EditResources>(device => new EditResources(device));
         }
 
-        public void Draw(in Render3DContext render, in Matrix4x4 toWorld, MeshTopology mesh, MeshSelection selection, in MeshOverlay overlay)
+        public void Draw(in Render3DContext render, in Matrix4x4 toWorld, MeshTopology mesh, MeshSelection selection, in MeshOverlay overlay, in Vector2 viewSize)
         {
             if (!resources.TryGet(render.Device, out var shared))
                 return;
 
             shared.Rebuild(mesh, selection, overlay);
 
-            var transform = render.GetWorldViewProjection(toWorld);
+            var transform = Lifted(render.GetWorldViewProjection(toWorld), shared, overlay);
             var constants = TransformConstants.CreateUnlit(transform, 1f);
             var fill = new DrawSettings
             {
                 Blend = BlendMode.Normal,
                 IgnoreDepth = overlay.XRay,
                 SkipDepthWrite = true,
-                LiftsLines = true,
             };
-            var lines = new DrawSettings { IgnoreDepth = overlay.XRay, LiftsLines = true };
+            var lines = new DrawSettings { IgnoreDepth = overlay.XRay };
 
             foreach (var face in shared.Fills)
                 shared.Pipeline.Draw(render.Context, constants, fill, face);
 
             foreach (var line in shared.Lines)
                 shared.Pipeline.Draw(render.Context, constants, lines, line);
+
+            if (shared.Dots is not { } dots)
+                return;
+
+            var radius = selection.Part is MeshPart.Faces ? FaceDot : VertexDot;
+
+            shared.DotPipeline.Draw(render.Context, Dot.Constants(transform, radius, viewSize, Dot.Lift(render.Projection, radius, viewSize.Y)), lines, dots);
         }
 
         public void Dispose() => resources.Dispose();
+
+        private static Matrix4x4 Lifted(in Matrix4x4 transform, EditResources shared, in MeshOverlay overlay)
+        {
+            var toward = Vector3.Normalize(Vector3.Cross(overlay.Right, overlay.Up)) * (shared.MarkerSize * LiftRatio);
+            var lift = Matrix4x4.Identity;
+
+            lift.M43 = -MathF.Abs(Depth(shared.Center + toward, transform) - Depth(shared.Center, transform));
+
+            return transform * lift;
+        }
+
+        private static float Depth(in Vector3 point, in Matrix4x4 transform)
+        {
+            var clip = Vector4.Transform(point, transform);
+
+            return clip.Z / MathF.Max(clip.W, SceneProjection.NearPlane);
+        }
 
         public static float MarkerSize(MeshTopology mesh)
         {
@@ -97,26 +123,6 @@ namespace YMM43D.PreviewTool.Rendering
             }
         }
 
-        public static void AddMarker(List<Vector3> into, in Vector3 at, in Vector3 right, in Vector3 up, float size)
-        {
-            var across = right * size;
-            var along = up * size;
-
-            Span<Vector3> corners =
-            [
-                at - across - along,
-                at + across - along,
-                at + across + along,
-                at - across + along,
-            ];
-
-            for (var i = 0; i < corners.Length; i++)
-            {
-                into.Add(corners[i]);
-                into.Add(corners[(i + 1) % corners.Length]);
-            }
-        }
-
         private sealed class EditResources(ID3D11Device device) : IDisposable
         {
             private readonly List<LineMesh> lines = [];
@@ -127,6 +133,14 @@ namespace YMM43D.PreviewTool.Rendering
             private MeshOverlay builtOverlay;
 
             public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, Vertex.InputElements, new VertexColorMaterial(device));
+
+            public RenderPipeline<TransformConstants> DotPipeline { get; } = new(device, Vertex.InputElements, new DotMaterial(device));
+
+            public FillMesh? Dots { get; private set; }
+
+            public float MarkerSize { get; private set; }
+
+            public Vector3 Center { get; private set; }
 
             public IReadOnlyList<LineMesh> Lines => lines;
 
@@ -180,9 +194,13 @@ namespace YMM43D.PreviewTool.Rendering
                     into.Add(mesh.Points[edge.B]);
                 }
 
-                var size = MarkerSize(mesh);
-                var dots = new List<Vector3>();
-                var chosen = new List<Vector3>();
+                var (min, max) = MeshUv.Bounds(mesh.Points);
+                var size = MeshEditRenderer.MarkerSize(mesh);
+
+                MarkerSize = size;
+                Center = (min + max) / 2f;
+
+                var dots = new List<Vertex>();
 
                 if (part is MeshPart.Vertices)
                 {
@@ -191,9 +209,7 @@ namespace YMM43D.PreviewTool.Rendering
                         if (!selection.IsVertexShown(i))
                             continue;
 
-                        var into = selection.Active == i ? active : selection.Vertices.Contains(i) ? chosen : dots;
-
-                        AddMarker(into, mesh.Points[i], overlay.Right, overlay.Up, size);
+                        Dot.Add(dots, mesh.Points[i], ColorOf(selection, i, selection.Vertices));
                     }
                 }
 
@@ -204,10 +220,7 @@ namespace YMM43D.PreviewTool.Rendering
                         if (!selection.IsFaceShown(f))
                             continue;
 
-                        var center = mesh.Middle(mesh.Faces[f]);
-                        var into = selection.Active == f ? active : selection.Faces.Contains(f) ? chosen : dots;
-
-                        AddMarker(into, center, overlay.Right, overlay.Up, size * 0.6f);
+                        Dot.Add(dots, mesh.Middle(mesh.Faces[f]), ColorOf(selection, f, selection.Faces));
                     }
                 }
 
@@ -225,8 +238,8 @@ namespace YMM43D.PreviewTool.Rendering
                     }
                 }
 
-                if (mesh.Weights is { } weights && overlay.WeightBone >= 0 && overlay.WeightBone < weights.Length)
-                    fills.Add(new FillMesh(device, Weighted(mesh, selection, weights[overlay.WeightBone])));
+                if (overlay.WeightBone >= 0)
+                    fills.Add(new FillMesh(device, Weighted(mesh, selection, mesh.Weights is { } weights && overlay.WeightBone < weights.Length ? weights[overlay.WeightBone] : [])));
 
                 if (shaded.Count > 0)
                     fills.Add(new FillMesh(device, [.. shaded], FillColor));
@@ -235,10 +248,11 @@ namespace YMM43D.PreviewTool.Rendering
                 Add(sharp, SharpColor);
                 Add(creased, CreaseColor);
                 Add(seams, SeamColor);
-                Add(dots, LineColor);
                 Add(picked, ChosenColor);
-                Add(chosen, ChosenColor);
                 Add(active, ActiveColor);
+
+                Dots?.Dispose();
+                Dots = dots.Count > 0 ? new FillMesh(device, [.. dots]) : null;
 
                 if (overlay.CutEdge >= 0 && overlay.CutEdge < mesh.Edges.Length)
                     Add([.. mesh.CutPreview(overlay.CutEdge)], CutColor);
@@ -251,6 +265,9 @@ namespace YMM43D.PreviewTool.Rendering
                     Add(grip, CutColor);
                 }
             }
+
+            private static Color4 ColorOf(MeshSelection selection, int part, IReadOnlySet<int> chosen)
+                => selection.Active == part ? ActiveColor : chosen.Contains(part) ? ChosenColor : LineColor;
 
             private static Vertex[] Weighted(MeshTopology mesh, MeshSelection selection, float[] weights)
             {
@@ -306,7 +323,9 @@ namespace YMM43D.PreviewTool.Rendering
 
                 lines.Clear();
                 fills.Clear();
+                Dots?.Dispose();
                 Pipeline.Dispose();
+                DotPipeline.Dispose();
             }
         }
     }

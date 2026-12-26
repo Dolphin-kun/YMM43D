@@ -7,29 +7,67 @@ namespace YMM43D.Graphics.Models
         private const float Reached = 1e-5f;
         private const float TinyAxis = 1e-8f;
 
+        public static Matrix4x4[]? Settle(ModelData model, Matrix4x4[]? pose, IReadOnlyDictionary<int, Matrix4x4> turns)
+        {
+            if (pose is null || turns.Count == 0)
+                return Settle(model, pose);
+
+            var made = (Matrix4x4[])pose.Clone();
+
+            Settle(model, pose);
+
+            foreach (var chain in model.Iks)
+            {
+                foreach (var link in chain.Links)
+                    made[link.Bone] = pose[link.Bone];
+            }
+
+            foreach (var (bone, turn) in turns)
+                made[bone] = turn * made[bone];
+
+            foreach (var bone in model.BoneOrder)
+            {
+                if (model.Rig.IsLinked(bone) || !model.InheritOf.TryGetValue(bone, out var inherit))
+                    continue;
+
+                var isCancel = inherit.Weight < 0f && turns.ContainsKey(inherit.From) && model.Rig.IsCarrier(inherit.From);
+
+                made[bone] = AddedBy(isCancel ? pose : made, inherit) * made[bone];
+            }
+
+            foreach (var carry in model.Rig.Carries)
+                Carry(model, made, carry, CarriedBy(model, pose, made, carry));
+
+            return made;
+        }
+
+        internal static Matrix4x4 CarriedBy(ModelData model, Matrix4x4[] before, Matrix4x4[] after, in ModelCarry carry)
+            => Matrix4x4.Invert(ModelPose.GlobalOf(model.Bones, before, carry.Top), out var back)
+                ? back * ModelPose.GlobalOf(model.Bones, after, carry.Top)
+                : Matrix4x4.Identity;
+
+        private static void Carry(ModelData model, Matrix4x4[] pose, in ModelCarry carry, in Matrix4x4 shift)
+        {
+            var bone = model.Bones[carry.Goal];
+            var frame = bone.Local * ModelPose.GlobalOf(model.Bones, pose, bone.Parent);
+
+            if (Matrix4x4.Invert(frame, out var back))
+                pose[carry.Goal] *= frame * shift * back;
+        }
+
         public static Matrix4x4[]? Settle(ModelData model, Matrix4x4[]? pose)
         {
             if (pose is null || !model.IsSolved || pose.Length != model.Bones.Length)
                 return pose;
 
-            var inherits = new Dictionary<int, ModelInherit>(model.Inherits.Length);
-
-            foreach (var one in model.Inherits)
-                inherits.TryAdd(one.Bone, one);
-
-            var chains = new Dictionary<int, ModelIk>(model.Iks.Length);
-
-            foreach (var one in model.Iks)
-                chains.TryAdd(one.Bone, one);
-
-            var order = model.BoneOrder.Length == model.Bones.Length
-                ? model.BoneOrder
-                : [.. Enumerable.Range(0, model.Bones.Length)];
-
+            var inherits = model.InheritOf;
+            var chains = model.IkOf;
             var walk = new Walk(model, pose);
 
-            foreach (var bone in order)
+            for (var i = 0; i < pose.Length; i++)
             {
+                var bone = model.BoneOrder.Length == pose.Length ? model.BoneOrder[i] : i;
+
                 if (inherits.TryGetValue(bone, out var inherit))
                 {
                     Inherit(pose, inherit);
@@ -43,12 +81,14 @@ namespace YMM43D.Graphics.Models
             return pose;
         }
 
-        private static void Inherit(Matrix4x4[] pose, in ModelInherit inherit)
-        {
-            if (!Matrix4x4.Decompose(pose[inherit.From], out _, out var turn, out var shift))
-                return;
+        private static void Inherit(Matrix4x4[] pose, in ModelInherit inherit) => pose[inherit.Bone] = AddedBy(pose, inherit) * pose[inherit.Bone];
 
+        public static Matrix4x4 AddedBy(Matrix4x4[] pose, in ModelInherit inherit)
+        {
             var added = Matrix4x4.Identity;
+
+            if (!Matrix4x4.Decompose(pose[inherit.From], out _, out var turn, out var shift))
+                return added;
 
             if (inherit.Rotation)
             {
@@ -58,7 +98,7 @@ namespace YMM43D.Graphics.Models
             if (inherit.Translation)
                 added *= Matrix4x4.CreateTranslation(shift * inherit.Weight);
 
-            pose[inherit.Bone] = added * pose[inherit.Bone];
+            return added;
         }
 
         private static void Solve(Matrix4x4[] pose, Walk walk, ModelIk chain)
@@ -123,33 +163,26 @@ namespace YMM43D.Graphics.Models
             var middle = chain.Links[0];
             var which = middle.Limited ? OnlyAxis(middle) : -1;
 
-            if (which < 0)
-                return false;
-
-            var root = walk.Global(chain.Links[1].Bone).Translation;
-            var joint = walk.Global(middle.Bone).Translation;
-            var tip = walk.Global(chain.Target).Translation;
-
-            var upper = (joint - root).Length();
-            var lower = (tip - joint).Length();
-            var span = (goal - root).Length();
-
-            if (upper <= TinyAxis || lower <= TinyAxis)
-                return false;
-
-            var cosine = Math.Clamp((upper * upper + lower * lower - span * span) / (2f * upper * lower), -1f, 1f);
-            var bend = MathF.PI - MathF.Acos(cosine);
-            var sign = At(middle.Upper, which) > 0f ? 1f : -1f;
-
-            var held = Math.Clamp(bend * sign, At(middle.Lower, which), At(middle.Upper, which));
-
-            if (!Matrix4x4.Decompose(pose[middle.Bone], out _, out var spin, out var shift))
-                return false;
-
-            if (MathF.Abs(held - At(Angles(spin), which)) <= Reached)
+            if (which < 0 || !Matrix4x4.Invert(walk.Global(middle.Bone), out var back) || !Matrix4x4.Decompose(pose[middle.Bone], out _, out var spin, out var shift))
                 return false;
 
             var axis = which == 0 ? Vector3.UnitX : which == 1 ? Vector3.UnitY : Vector3.UnitZ;
+            var tip = Vector3.Transform(walk.Global(chain.Target).Translation, back);
+            var root = Vector3.Transform(Vector3.Transform(walk.Global(chain.Links[1].Bone).Translation, back), spin);
+            var onto = Vector3.Transform(Vector3.Transform(goal, back), spin);
+
+            var folded = Vector3.Dot(root, tip - axis * Vector3.Dot(tip, axis));
+            var aside = Vector3.Dot(root, Vector3.Cross(axis, tip));
+            var reach = MathF.Sqrt(folded * folded + aside * aside);
+
+            if (reach <= TinyAxis)
+                return false;
+
+            var closing = (root.LengthSquared() + tip.LengthSquared() - (onto - root).LengthSquared()) / 2f - Vector3.Dot(root, axis) * Vector3.Dot(tip, axis);
+            var bend = MathF.PI - MathF.Acos(Math.Clamp(closing / reach, -1f, 1f));
+            var straight = MathF.Atan2(-aside, -folded);
+            var turned = At(middle.Upper, which) > 0f ? straight + bend : straight - bend;
+            var held = Math.Clamp(turned, MathF.Min(At(middle.Lower, which), 0f), MathF.Max(At(middle.Upper, which), 0f));
 
             pose[middle.Bone] =
                 Matrix4x4.CreateFromAxisAngle(axis, held) * Matrix4x4.CreateTranslation(shift);

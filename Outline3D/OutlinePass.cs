@@ -12,6 +12,7 @@ namespace Outline3D
     internal sealed class OutlinePass : IDisposable
     {
         private const int MaxTargetSize = 16384;
+        private const int SizeGranularity = 128;
         private const float MinimumZoom = 1e-3f;
 
         private readonly DisposeCollector disposer = new();
@@ -30,10 +31,10 @@ namespace Outline3D
 
             var assembly = typeof(OutlinePass).Assembly;
 
-            vertexShader = disposer.CollectEx(device.CreateVertexShader(ShaderLibrary.Compile(assembly, "Outline3D.hlsl", "VSMain", "vs_5_0")));
-            seedShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Compile(assembly, "Outline3D.hlsl", "SeedPS", "ps_5_0")));
-            jumpShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Compile(assembly, "Outline3D.hlsl", "JumpPS", "ps_5_0")));
-            compositeShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Compile(assembly, "Outline3D.hlsl", "CompositePS", "ps_5_0")));
+            vertexShader = disposer.CollectEx(device.CreateVertexShader(ShaderLibrary.Load(assembly, "OutlineVertex")));
+            seedShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Load(assembly, "OutlineSeed")));
+            jumpShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Load(assembly, "OutlineJump")));
+            compositeShader = disposer.CollectEx(device.CreatePixelShader(ShaderLibrary.Load(assembly, "OutlineComposite")));
             constantBuffer = disposer.CollectEx(D3D11Buffers.CreateConstantBuffer<OutlineConstants>(device));
         }
 
@@ -69,7 +70,11 @@ namespace Outline3D
             if (region.Z <= region.X || region.W <= region.Y)
                 return;
 
-            targets = targets is { } current && current.Width == width && current.Height == height ? current : Recreate(width, height);
+            if (targets?.Fits(width, height) != true)
+            {
+                targets?.Dispose();
+                targets = new Targets(this, Quantize(width), Quantize(height));
+            }
 
             var angle = float.DegreesToRadians(look.Rotation);
             var sides = Math.Clamp(MathF.Round(look.Sides), 3f, 256f);
@@ -93,7 +98,7 @@ namespace Outline3D
 
             try
             {
-                DrawMask(render, item, targets, drawSource);
+                DrawMask(render, item, targets, width, height, drawSource);
 
                 var states = RenderStates.For(render.Device);
 
@@ -117,7 +122,7 @@ namespace Outline3D
                 context.OMSetRenderTargets(previousTargets[0], previousDepth);
                 context.RSSetViewports(viewports);
                 context.OMSetBlendState(states.GetBlend(item.Blend));
-                context.OMSetDepthStencilState(item.IsAlwaysOnTop ? states.DepthDisabled : states.DepthDefault);
+                context.OMSetDepthStencilState(states.DepthDefault);
 
                 constants.Target = new Vector4(viewport.X, viewport.Y, width, height);
                 constants.StrokeColor.W *= item.Opacity;
@@ -143,14 +148,14 @@ namespace Outline3D
             }
         }
 
-        private static void DrawMask(in Render3DContext render, DrawContext3D item, Targets targets, SourceDraw drawSource)
+        private static void DrawMask(in Render3DContext render, DrawContext3D item, Targets targets, int width, int height, SourceDraw drawSource)
         {
             var context = render.Context;
 
             context.OMSetRenderTargets(targets.MaskTarget, targets.DepthTarget);
             context.ClearRenderTargetView(targets.MaskTarget, new Color4(0f, 0f, 0f, 0f));
             context.ClearDepthStencilView(targets.DepthTarget, DepthStencilClearFlags.Depth, 1f, 0);
-            context.RSSetViewport(new Viewport(0, 0, targets.Width, targets.Height));
+            context.RSSetViewport(new Viewport(0, 0, width, height));
 
             drawSource(render, new DrawContext3D
             {
@@ -291,11 +296,7 @@ namespace Outline3D
 
         private static Vector2 Ceiling(Vector2 value) => new(MathF.Ceiling(value.X), MathF.Ceiling(value.Y));
 
-        private Targets Recreate(int width, int height)
-        {
-            targets?.Dispose();
-            return new Targets(this, width, height);
-        }
+        private static int Quantize(int length) => Math.Min((length + SizeGranularity - 1) / SizeGranularity * SizeGranularity, MaxTargetSize);
 
         public void Dispose()
         {
@@ -309,12 +310,14 @@ namespace Outline3D
         private sealed class Targets : IDisposable
         {
             private readonly DisposeCollector disposer = new();
+            private readonly int width;
+            private readonly int height;
 
             public Targets(OutlinePass owner, int width, int height)
             {
+                this.width = width;
+                this.height = height;
                 Owner = owner;
-                Width = width;
-                Height = height;
 
                 var device = owner.device;
 
@@ -332,10 +335,6 @@ namespace Outline3D
 
             public OutlinePass Owner { get; }
 
-            public int Width { get; }
-
-            public int Height { get; }
-
             public ID3D11RenderTargetView MaskTarget { get; }
 
             public ID3D11ShaderResourceView MaskView { get; }
@@ -347,6 +346,8 @@ namespace Outline3D
             public SeedTarget SeedsA { get; }
 
             public SeedTarget SeedsB { get; }
+
+            public bool Fits(int wide, int tall) => width >= wide && height >= tall && width <= Quantize(wide) * 2 && height <= Quantize(tall) * 2;
 
             private SeedTarget CreateSeeds(ID3D11Device device, int width, int height)
             {

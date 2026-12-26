@@ -21,6 +21,9 @@ namespace PixelPoints3D
 
         protected override bool KeepsGroupMemberSolid => true;
 
+        protected override Vector3 GetPivot(in FrameContext time)
+            => GroupMemberSolid is null && TryGetSize(out var size, out var offset) ? GetLocalMatrix(time, offset + size / 2f).Translation : base.GetPivot(time);
+
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
             if (TryDrawGroupMemberSolid(render, item))

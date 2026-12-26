@@ -16,7 +16,7 @@ namespace PixelPoints3D
         [Display(Name = "膨らみ", Description = "軸の中心ほど大きく持ち上げて、丸く盛り上げます")]
         Bulge,
 
-        [Display(Name = "球に巻く", Description = "平らな並びを、選んだ軸を極とする球の面に貼り付けます")]
+        [Display(Name = "球状化", Description = "平らな並びを、選んだ軸を極とする球の面に貼り付けます")]
         Sphere,
     }
 }

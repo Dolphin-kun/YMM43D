@@ -7,7 +7,7 @@ using YukkuriMovieMaker.Player.Video;
 
 namespace YMM43D.Plugin
 {
-    public abstract class Shape3DSourceBase(IGraphicsDevicesAndContext devices) : IShapeSource2, I3DProvider, I3DBounds, I3DAlive
+    public abstract class Shape3DSourceBase(IGraphicsDevicesAndContext devices) : IShapeSource2, I3DProvider, I3DBounds, I3DAlive, I3DArrival
     {
         private readonly Output3DRenderer renderer = new();
         public bool IsAlive { get; private set; } = true;
@@ -15,6 +15,10 @@ namespace YMM43D.Plugin
         protected IGraphicsDevicesAndContext Devices { get; } = devices;
 
         internal Action? Disposed { get; set; }
+
+        private bool hasArrived;
+
+        bool I3DArrival.HasArrived => hasArrived;
 
         public ID2D1Image Output
         {
@@ -34,9 +38,11 @@ namespace YMM43D.Plugin
 
         public void Update(TimelineItemSourceDescription timelineItemSourceDescription)
         {
+            SceneMotion.Advance(timelineItemSourceDescription, Devices);
             Prepare(timelineItemSourceDescription);
+            hasArrived = true;
 
-            if (IsTakenAsSolid(timelineItemSourceDescription))
+            if (SceneDepthCollector.IsTakenAsSolid(timelineItemSourceDescription, this, Devices))
             {
                 Output = renderer.RenderEmpty(Devices);
                 return;
@@ -47,14 +53,12 @@ namespace YMM43D.Plugin
             Output = renderer.Render(Devices, timelineItemSourceDescription, GetWorldBounds(itemTime), Matrix4x4.Identity, Draw, out _, self: this, hostAppliesPlacement: true);
 
             SceneRevision.Advance();
+            SceneWaitlist.Arrive(Devices, timelineItemSourceDescription);
         }
 
         protected virtual void Prepare(TimelineItemSourceDescription description)
         {
         }
-
-        private static bool IsTakenAsSolid(TimelineItemSourceDescription description)
-            => SceneDepthCollector.FindOwner(description)?.VideoEffects?.FirstOrDefault(effect => SceneDepthCollector.IsActive(effect) && effect is VideoEffect3DBase) is I3DIgnoresSourceImage;
 
         public virtual void Dispose()
         {

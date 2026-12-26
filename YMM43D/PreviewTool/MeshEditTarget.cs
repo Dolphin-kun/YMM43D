@@ -16,7 +16,7 @@ namespace YMM43D.PreviewTool
     {
         public static MeshEditTarget? Resolve(IVideoItem item, in FrameContext time, in Matrix4x4 itemWorld)
         {
-            if (item is not ShapeItem { ShapeParameter: Shape3DParameter parameter } || parameter.IsCustom)
+            if (item is not ShapeItem { ShapeParameter: Shape3DParameter parameter })
                 return null;
 
             var mesh = parameter.ShownMesh();

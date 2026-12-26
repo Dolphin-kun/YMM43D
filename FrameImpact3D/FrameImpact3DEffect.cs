@@ -5,7 +5,6 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
@@ -13,7 +12,7 @@ using YukkuriMovieMaker.Plugin.Effects;
 namespace FrameImpact3D
 {
     [VideoEffect("フレームインパクト3D", [VideoEffect3DCategories.Preview3D], ["フレームインパクト", "インパクトフレーム", "インパクト", "衝撃", "衝撃波", "打撃", "ヒット", "爆発", "強調", "閃光", "集中線", "放射線", "火花", "揺れ", "白黒反転", "ネオン", "色ずれ", "impact frame", "impact", "hit", "shockwave", "burst", "flash", "spark"])]
-    public class FrameImpact3DEffect : VideoEffect3DBase, IPlacedSceneLightSource
+    public class FrameImpact3DEffect : VideoEffect3DBase, IPlacedSceneLightSource, I3DIgnoresSourceImage
     {
         private const string Impact = "フレームインパクト3D";
         private const string Placement = "配置";
@@ -60,7 +59,7 @@ namespace FrameImpact3D
         [ToggleSlider]
         public bool IsSparksEnabled { get; set => Set(ref field, value); } = true;
 
-        [Display(GroupName = Impact, Name = "乱数", Description = "線と火花の散らばり方を変える番号")]
+        [Display(GroupName = Impact, Name = "シード", Description = "線と火花の散らばり方を変える番号")]
         [TextBoxSlider("F0", "", 0, 100)]
         [Range(0, 9999)]
         public int Seed { get; set => Set(ref field, Math.Clamp(value, 0, 9999)); }
@@ -81,7 +80,7 @@ namespace FrameImpact3D
         [EnumComboBox]
         public ImpactPlane Plane { get; set => Set(ref field, value); } = ImpactPlane.Screen;
 
-        [Display(GroupName = Placement, Name = "出方", Description = "中心からまわり全体へ広げるか、決めた向きへ飛ばすか")]
+        [Display(GroupName = Placement, Name = "射出方向", Description = "中心からまわり全体へ広げるか、決めた向きへ飛ばすか")]
         [EnumComboBox]
         public ImpactEmission Emission { get; set => Set(ref field, value, nameof(Emission), nameof(IsAimed)); } = ImpactEmission.All;
 
@@ -112,7 +111,7 @@ namespace FrameImpact3D
         [Range(0, 3600)]
         public double Interval { get; set => Set(ref field, Math.Clamp(value, 0, 3600)); }
 
-        [Display(GroupName = Motion, Name = "ためる時間", Description = "衝撃の何秒前からぼけ始めるか")]
+        [Display(GroupName = Motion, Name = "ため時間", Description = "衝撃の何秒前からぼけ始めるか")]
         [TextBoxSlider("F2", "秒", 0.05, 1)]
         [Range(0.01, 60)]
         [ShowPropertyEditorWhen(nameof(IsBlurEnabled), true)]
@@ -185,14 +184,14 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsFramesEnabled), true)]
         public Animation Threshold { get; } = new(55, 0, 100);
 
-        [Display(GroupName = Frames, Name = "黒地に白い光", Description = "明るいところだけを光らせ、ほかを黒くした絵")]
+        [Display(GroupName = Frames, Name = "明部抽出", Description = "明るいところだけを光らせ、ほかを黒くした絵")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(IsFramesEnabled), true)]
         public bool ShowsBurst { get; set => Set(ref field, value, nameof(ShowsBurst), nameof(ShowsBurstColor)); } = true;
 
         public bool ShowsBurstColor => IsFramesEnabled && ShowsBurst;
 
-        [Display(GroupName = Frames, Name = "光の色", Description = "黒地に白い光の絵で、光の縁に付く色")]
+        [Display(GroupName = Frames, Name = "光の色", Description = "明部抽出の絵で、光の縁に付く色")]
         [ColorPicker]
         [ShowPropertyEditorWhen(nameof(ShowsBurstColor), true)]
         public Color BurstColor { get; set => Set(ref field, value); } = Color.FromRgb(255, 200, 90);
@@ -263,7 +262,7 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsLinesEnabled), true)]
         public int LineCount { get; set => Set(ref field, Math.Clamp(value, ImpactPattern.FewestStrokes, ImpactPattern.MostStrokes)); } = 40;
 
-        [Display(GroupName = Lines, Name = "飛ぶ距離", Description = "線が消えるまでに進む距離")]
+        [Display(GroupName = Lines, Name = "飛距離", Description = "線が消えるまでに進む距離")]
         [AnimationSlider("F0", "px", 0, 2000)]
         [ShowPropertyEditorWhen(nameof(IsLinesEnabled), true)]
         public Animation LineReach { get; } = new(500, 0, 100000);
@@ -278,7 +277,7 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsLinesEnabled), true)]
         public Animation LineWidth { get; } = new(14, 0, 10000);
 
-        [Display(GroupName = Lines, Name = "立体に広げる", Description = "線を面から外れた向きにも飛ばし、オフなら面の上に並べます")]
+        [Display(GroupName = Lines, Name = "立体拡散", Description = "線を面から外れた向きにも飛ばし、オフなら面の上に並べます")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(IsLinesEnabled), true)]
         public bool LinesSpread { get; set => Set(ref field, value); }
@@ -315,7 +314,7 @@ namespace FrameImpact3D
 
         public bool IsLighting => IsFlashEnabled && LightsScene;
 
-        [Display(GroupName = Flash, Name = "照らす距離", Description = "光が届く距離")]
+        [Display(GroupName = Flash, Name = "到達距離", Description = "光が届く距離")]
         [AnimationSlider("F0", "px", 0, 5000)]
         [ShowPropertyEditorWhen(nameof(IsLighting), true)]
         public Animation LightReach { get; } = new(1500, 0, 1000000);
@@ -326,7 +325,7 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsSparksEnabled), true)]
         public int SparkCount { get; set => Set(ref field, Math.Clamp(value, ImpactPattern.FewestStrokes, ImpactPattern.MostStrokes)); } = 60;
 
-        [Display(GroupName = Sparks, Name = "飛ぶ距離", Description = "火花がいちばん遠くまで飛ぶ距離")]
+        [Display(GroupName = Sparks, Name = "飛距離", Description = "火花がいちばん遠くまで飛ぶ距離")]
         [AnimationSlider("F0", "px", 0, 2000)]
         [ShowPropertyEditorWhen(nameof(IsSparksEnabled), true)]
         public Animation SparkReach { get; } = new(450, 0, 100000);
@@ -336,7 +335,7 @@ namespace FrameImpact3D
         [ShowPropertyEditorWhen(nameof(IsSparksEnabled), true)]
         public Animation SparkSize { get; } = new(7, 0, 10000);
 
-        [Display(GroupName = Sparks, Name = "落ちる量", Description = "消えるまでに重さで下へ落ちる距離")]
+        [Display(GroupName = Sparks, Name = "落下量", Description = "消えるまでに重さで下へ落ちる距離")]
         [AnimationSlider("F0", "px", 0, 1000)]
         [ShowPropertyEditorWhen(nameof(IsSparksEnabled), true)]
         public Animation SparkDrop { get; } = new(200, -100000, 100000);
@@ -503,6 +502,7 @@ namespace FrameImpact3D
 
         protected override IEnumerable<IAnimatable> GetAnimatables() =>
         [
+            .. base.GetAnimatables(),
             CenterX, CenterY, CenterZ, Angle, Spread,
             AreaRadius, AreaSoftness,
             BlurAmount, ColorShift, GlowAmount,
@@ -512,9 +512,6 @@ namespace FrameImpact3D
             FlashSize, FlashStrength, LightReach,
             ShakeAmount, ShakeSpeed,
             SparkReach, SparkSize, SparkDrop, SparkStrength,
-            CameraSyncAnimation,
         ];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
     }
 }

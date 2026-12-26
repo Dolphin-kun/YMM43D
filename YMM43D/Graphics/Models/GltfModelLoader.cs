@@ -1,6 +1,7 @@
 using System.IO;
 using System.Numerics;
 using System.Text.Json;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
@@ -10,6 +11,7 @@ namespace YMM43D.Graphics.Models
         private const uint JsonChunk = 0x4E4F534A;
         private const uint BinaryChunk = 0x004E4942;
         private const int TriangleMode = 4;
+        private const float DefaultToony = 0.9f;
 
         private static readonly string[] UnsupportedExtensions =
         [
@@ -413,7 +415,9 @@ namespace YMM43D.Graphics.Models
                     var count = positions.Length / 3;
 
                     var normals = attributes.TryGetProperty("NORMAL", out var n) ? ReadVectors(n.GetInt32(), 3) : null;
-                    var texCoords = attributes.TryGetProperty("TEXCOORD_0", out var uv) ? ReadVectors(uv.GetInt32(), 2) : null;
+                    var (firstUv, secondUv) = ReadUvSets(primitive);
+                    var texCoords = attributes.TryGetProperty($"TEXCOORD_{firstUv}", out var uv) ? ReadVectors(uv.GetInt32(), 2) : null;
+                    var secondTexCoords = attributes.TryGetProperty($"TEXCOORD_{secondUv}", out var other) ? ReadVectors(other.GetInt32(), 2) : null;
                     var colors = attributes.TryGetProperty("COLOR_0", out var c) ? ReadColors(c.GetInt32()) : null;
 
                     var joints = skinIndex >= 0 && attributes.TryGetProperty("JOINTS_0", out var j)
@@ -430,7 +434,7 @@ namespace YMM43D.Graphics.Models
                         ? ReadIndices(i.GetInt32())
                         : [.. Enumerable.Range(0, count).Select(index => (uint)index)];
 
-                    var (color, image, blend, cutoff, unlit, surface) = ReadMaterial(primitive);
+                    var (color, image, blend, cutoff, unlit, surface) = ReadMaterial(primitive, secondUv);
                     var (key, name) = MaterialName(primitive);
 
                     builder.BeginPart(color, image, key, name, blend, cutoff, unlit, surface);
@@ -452,7 +456,8 @@ namespace YMM43D.Graphics.Models
                             colors?[v] ?? Vector4.One,
                             rigidBone >= 0
                                 ? new ModelInfluence((ushort)rigidBone, 0, 0, 0, new Vector4(1f, 0f, 0f, 0f))
-                                : Influence(joints, weights, skinJoints, v));
+                                : Influence(joints, weights, skinJoints, v),
+                            secondTexCoords is null ? Vector2.Zero : new Vector2(secondTexCoords[v * 2], secondTexCoords[v * 2 + 1]));
                     }
 
                     AddMorphs(mesh, primitive, meshIndex, start, count, normalMatrix);
@@ -469,7 +474,7 @@ namespace YMM43D.Graphics.Models
                         builder.AddTriangle(a, b, d);
 
                         if (normals is null)
-                            FillFlatNormal(a, b, d);
+                            builder.FillFlatNormal(a, b, d);
                     }
                 }
             }
@@ -480,7 +485,10 @@ namespace YMM43D.Graphics.Models
                     builder.Morphs[i] = builder.Morphs[i] with { Deltas = [.. morphs[morphOrder[i]]] };
 
                 if (ReadVrmExpressions() || ReadVrm1Expressions())
+                {
+                    builder.FaceMorphs.UnionWith(builder.Expressions.Where(one => one.Preset is not ("" or "unknown")).SelectMany(one => one.Binds).Select(bind => bind.Morph));
                     return;
+                }
 
                 for (var i = 0; i < builder.Morphs.Count; i++)
                 {
@@ -556,7 +564,7 @@ namespace YMM43D.Graphics.Models
                         }
 
                         if (binds.Count > 0)
-                            builder.Expressions.Add(new ModelExpression(one.Name, one.Name, [.. binds]));
+                            builder.Expressions.Add(new ModelExpression(one.Name, kind == "preset" ? one.Name : string.Empty, [.. binds]));
                     }
                 }
 
@@ -679,20 +687,6 @@ namespace YMM43D.Graphics.Models
                     new Vector4(amounts[0], amounts[1], amounts[2], amounts[3]) / total);
             }
 
-            private void FillFlatNormal(uint a, uint b, uint c)
-            {
-                var normal = Vector3.Cross(builder.PositionOf(b) - builder.PositionOf(a), builder.PositionOf(c) - builder.PositionOf(a));
-
-                if (normal.LengthSquared() <= 1e-20f)
-                    return;
-
-                normal = Vector3.Normalize(normal);
-
-                builder.SetNormal(a, normal);
-                builder.SetNormal(b, normal);
-                builder.SetNormal(c, normal);
-            }
-
             private (string Key, string Name) MaterialName(JsonElement primitive)
             {
                 if (!primitive.TryGetProperty("material", out var index)
@@ -712,25 +706,25 @@ namespace YMM43D.Graphics.Models
             }
 
             private (Vector4 Color, int Image, ModelBlend Blend, float Cutoff, bool Unlit, ModelSurface Surface)
-                ReadMaterial(JsonElement primitive)
+                ReadMaterial(JsonElement primitive, int secondUv)
             {
                 if (!primitive.TryGetProperty("material", out var index)
                     || !root.TryGetProperty("materials", out var materials))
                 {
-                    return (Vector4.One, -1, ModelBlend.Opaque, 0.5f, false, ModelSurface.Default);
+                    return (Vector4.One, -1, ModelBlend.Opaque, 0f, false, ModelSurface.Default);
                 }
 
                 var number = index.GetInt32();
                 var material = materials[number];
                 var (blend, cutoff) = ReadAlpha(material);
                 var unlit = IsUnlit(material);
-                var surface = ReadSurface(number, material);
+                var surface = ReadSurface(number, material, secondUv);
 
                 if (!material.TryGetProperty("pbrMetallicRoughness", out var pbr))
                     return (Vector4.One, -1, blend, cutoff, unlit, surface);
 
                 var factor = pbr.TryGetProperty("baseColorFactor", out var f) ? Floats(f, 4) : [1f, 1f, 1f, 1f];
-                var color = new Vector4(factor[0], factor[1], factor[2], factor[3]);
+                var color = new Vector4(SrgbColor.FromLinear(new Vector3(factor[0], factor[1], factor[2])), factor[3]);
 
                 if (!pbr.TryGetProperty("baseColorTexture", out var texture))
                     return (color, -1, blend, cutoff, unlit, surface);
@@ -738,7 +732,55 @@ namespace YMM43D.Graphics.Models
                 return (color, ImageOfTexture(texture.GetProperty("index").GetInt32()), blend, cutoff, unlit, WithUvTransform(texture, surface));
             }
 
-            private ModelSurface ReadSurface(int number, JsonElement material)
+            private (int First, int Second) ReadUvSets(JsonElement primitive)
+            {
+                if (!primitive.TryGetProperty("material", out var index)
+                    || !root.TryGetProperty("materials", out var materials))
+                {
+                    return (0, -1);
+                }
+
+                var material = materials[index.GetInt32()];
+                var hasPbr = material.TryGetProperty("pbrMetallicRoughness", out var pbr);
+                var first = hasPbr && pbr.TryGetProperty("baseColorTexture", out var color) ? UvSetOf(color) : 0;
+                var others = new List<int>();
+
+                if (material.TryGetProperty("normalTexture", out var bump))
+                    others.Add(UvSetOf(bump));
+
+                if (hasPbr && pbr.TryGetProperty("metallicRoughnessTexture", out var feel))
+                    others.Add(UvSetOf(feel));
+
+                if (material.TryGetProperty("emissiveTexture", out var glow))
+                    others.Add(UvSetOf(glow));
+
+                if (MaterialExtension(material, "VRMC_materials_mtoon") is { } mtoon
+                    && mtoon.TryGetProperty("shadeMultiplyTexture", out var shade))
+                {
+                    others.Add(UvSetOf(shade));
+                }
+
+                var found = others.FindIndex(set => set != first);
+
+                return (first, found < 0 ? -1 : others[found]);
+            }
+
+            private static int UvSetOf(JsonElement reference)
+            {
+                if (MaterialExtension(reference, "KHR_texture_transform") is { } transform
+                    && transform.TryGetProperty("texCoord", out var replaced))
+                {
+                    return replaced.GetInt32();
+                }
+
+                return reference.TryGetProperty("texCoord", out var set) ? set.GetInt32() : 0;
+            }
+
+            private static JsonElement? MaterialExtension(JsonElement owner, string name)
+                => owner.TryGetProperty("extensions", out var extensions)
+                    && extensions.TryGetProperty(name, out var found) ? found : null;
+
+            private ModelSurface ReadSurface(int number, JsonElement material, int secondUv)
             {
                 var surface = ModelSurface.Default;
 
@@ -748,13 +790,19 @@ namespace YMM43D.Graphics.Models
                     {
                         BumpImage = ImageOfRef(bump),
                         BumpScale = bump.TryGetProperty("scale", out var scale) ? scale.GetSingle() : 1f,
+                        BumpUsesSecondUv = UvSetOf(bump) == secondUv,
                     };
                 }
 
                 surface = surface with
                 {
-                    Glow = Triple(material, "emissiveFactor") * GlowStrength(material),
+                    Glow = SrgbColor.FromLinear(Triple(material, "emissiveFactor")) * GlowStrength(material),
                     GlowImage = material.TryGetProperty("emissiveTexture", out var glow) ? ImageOfRef(glow) : -1,
+                    GlowUsesSecondUv = material.TryGetProperty("emissiveTexture", out var glowing) && UvSetOf(glowing) == secondUv,
+                    Specular = MaterialExtension(material, "KHR_materials_specular") is { } specular
+                        && specular.TryGetProperty("specularFactor", out var amount)
+                            ? amount.GetSingle()
+                            : 1f,
                 };
 
                 if (material.TryGetProperty("pbrMetallicRoughness", out var pbr))
@@ -766,10 +814,11 @@ namespace YMM43D.Graphics.Models
                         FeelImage = pbr.TryGetProperty("metallicRoughnessTexture", out var feel)
                             ? ImageOfRef(feel)
                             : -1,
+                        FeelUsesSecondUv = pbr.TryGetProperty("metallicRoughnessTexture", out var felt) && UvSetOf(felt) == secondUv,
                     };
                 }
 
-                return ReadToon(number, material, surface);
+                return ReadToon(number, material, surface, secondUv);
             }
 
             private static float GlowStrength(JsonElement material)
@@ -779,28 +828,38 @@ namespace YMM43D.Graphics.Models
                         ? value.GetSingle()
                         : 1f;
 
-            private ModelSurface ReadToon(int number, JsonElement material, ModelSurface surface)
+            private ModelSurface ReadToon(int number, JsonElement material, ModelSurface surface, int secondUv)
             {
-                if (material.TryGetProperty("extensions", out var extensions)
-                    && extensions.TryGetProperty("VRMC_materials_mtoon", out var mtoon))
+                if (MaterialExtension(material, "VRMC_materials_mtoon") is { } mtoon)
                 {
                     var shade = mtoon.TryGetProperty("shadeColorFactor", out _)
-                        ? Triple(mtoon, "shadeColorFactor")
+                        ? SrgbColor.FromLinear(Triple(mtoon, "shadeColorFactor"))
                         : Vector3.One;
+
+                    var toony = Number(mtoon, "shadingToonyFactor", DefaultToony);
+                    var shift = Number(mtoon, "shadingShiftFactor", 0f);
 
                     return surface with
                     {
                         Shade = shade,
+                        ShadeEdge = toony - 1f - shift,
+                        LitEdge = MathF.Max(1f - toony, toony - 1f + ModelSurface.LeastRamp) - shift,
                         ShadeImage = mtoon.TryGetProperty("shadeMultiplyTexture", out var texture)
                             ? ImageOfRef(texture)
                             : -1,
+                        ShadeUsesSecondUv = mtoon.TryGetProperty("shadeMultiplyTexture", out var shaded) && UvSetOf(shaded) == secondUv,
+                        IsCel = true,
+                        Metallic = 0f,
+                        Specular = 0f,
                     };
                 }
 
                 if (Extension("VRM") is not { } vrm
                     || !vrm.TryGetProperty("materialProperties", out var list)
                     || number < 0
-                    || number >= list.GetArrayLength())
+                    || number >= list.GetArrayLength()
+                    || !list[number].TryGetProperty("shader", out var shader)
+                    || shader.GetString() != "VRM/MToon")
                 {
                     return surface;
                 }
@@ -823,7 +882,20 @@ namespace YMM43D.Graphics.Models
                     image = ImageOfTexture(shadeTexture.GetInt32());
                 }
 
-                return surface with { Shade = color, ShadeImage = image };
+                var hasNumbers = properties.TryGetProperty("floatProperties", out var numbers);
+                var sharpness = hasNumbers ? Number(numbers, "_ShadeToony", DefaultToony) : DefaultToony;
+                var shadeEdge = hasNumbers ? Number(numbers, "_ShadeShift", 0f) : 0f;
+
+                return surface with
+                {
+                    Shade = color,
+                    ShadeEdge = shadeEdge,
+                    LitEdge = MathF.Max(float.Lerp(1f, shadeEdge, sharpness), shadeEdge + ModelSurface.LeastRamp),
+                    ShadeImage = image,
+                    IsCel = true,
+                    Metallic = 0f,
+                    Specular = 0f,
+                };
             }
 
             private static ModelSurface WithUvTransform(JsonElement texture, ModelSurface surface)
@@ -853,16 +925,14 @@ namespace YMM43D.Graphics.Models
 
             private static (ModelBlend Blend, float Cutoff) ReadAlpha(JsonElement material)
             {
-                var cutoff = material.TryGetProperty("alphaCutoff", out var given) ? given.GetSingle() : 0.5f;
+                var mode = material.TryGetProperty("alphaMode", out var given) ? given.GetString() : null;
 
-                var blend = material.TryGetProperty("alphaMode", out var mode) ? mode.GetString() switch
+                return mode switch
                 {
-                    "MASK" => ModelBlend.Mask,
-                    "BLEND" => ModelBlend.Blend,
-                    _ => ModelBlend.Opaque,
-                } : ModelBlend.Opaque;
-
-                return (blend, cutoff);
+                    "MASK" => (ModelBlend.Mask, material.TryGetProperty("alphaCutoff", out var cutoff) ? cutoff.GetSingle() : 0.5f),
+                    "BLEND" => (ModelBlend.Blend, 0f),
+                    _ => (ModelBlend.Opaque, 0f),
+                };
             }
 
             private int ImageOfTexture(int textureIndex)
@@ -888,10 +958,12 @@ namespace YMM43D.Graphics.Models
                         ? ReadBufferView(view.GetInt32())
                         : ReadUri(image.GetProperty("uri").GetString() ?? string.Empty);
 
-                    return images[imageIndex] = builder.AddImage(ModelImageDecoder.Decode(data));
+                    return images[imageIndex] = builder.AddImage($"{imageIndex}", () => ModelImageDecoder.Decode(data));
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
+                    FaultLog.Once("glTF の画像を読み込めませんでした。", error);
+
                     return images[imageIndex] = -1;
                 }
             }
@@ -1248,7 +1320,7 @@ namespace YMM43D.Graphics.Models
 
                     builder.Springs.Add(ModelSpring.Allowing(
                         new ModelSpring([.. made]) { Colliders = Gather(hits, one, "colliderGroups") },
-                        [.. builder.Bones]));
+                        builder.Bones));
 
                     found = true;
                 }
@@ -1327,13 +1399,13 @@ namespace YMM43D.Graphics.Models
             private void AddSpring(int root, float stiffness, float drag, in Vector3 gravity, float hitRadius, ModelSpringCollider[] colliders)
             {
                 if (ModelSpring.From(
-                        [.. builder.Bones], root, stiffness, drag, gravity, hitRadius, colliders) is { } made)
+                        builder.Bones, root, stiffness, drag, gravity, hitRadius, colliders) is { } made)
                 {
                     builder.Springs.Add(made);
                 }
             }
 
-            private (Vector3 Axis, float Length)? Reach(int bone) => ModelSpring.Reach([.. builder.Bones], bone);
+            private (Vector3 Axis, float Length)? Reach(int bone) => ModelSpring.Reach(builder.Bones, bone);
 
             private static float Number(JsonElement element, string name, float fallback)
                 => element.TryGetProperty(name, out var found) && found.TryGetSingle(out var value) ? value : fallback;
@@ -1360,7 +1432,7 @@ namespace YMM43D.Graphics.Models
                 {
                     var at = i * components;
 
-                    colors[i] = new Vector4(values[at], values[at + 1], values[at + 2], components == 4 ? values[at + 3] : 1f);
+                    colors[i] = new Vector4(SrgbColor.FromLinear(new Vector3(values[at], values[at + 1], values[at + 2])), components == 4 ? values[at + 3] : 1f);
                 }
 
                 return colors;

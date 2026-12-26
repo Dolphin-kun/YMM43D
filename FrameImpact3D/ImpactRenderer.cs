@@ -10,7 +10,6 @@ namespace FrameImpact3D
 {
     internal sealed class ImpactRenderer : IDisposable
     {
-        private const string Shader = "FrameImpact3D.hlsl";
         private const int SparkSeedShift = 104729;
         private const int DepthSlot = 12;
         private const float FlashStretch = 1.5f;
@@ -31,7 +30,7 @@ namespace FrameImpact3D
             meshes = new ImpactMesh?[kinds.Length];
         }
 
-        public void Draw(in Render3DContext render, FrameImpact3DEffect effect, in FrameContext time, in ImpactMoment moment, in ImpactAnchor anchor, in ImpactAim aim, float opacity, bool isAlwaysOnTop)
+        public void Draw(in Render3DContext render, FrameImpact3DEffect effect, in FrameContext time, in ImpactMoment moment, in ImpactAnchor anchor, in ImpactAim aim, float opacity)
         {
             var camera = ImpactCamera.From(render.View);
             var scene = render.CreateConstants(Matrix4x4.Identity, opacity, unlit: true);
@@ -52,9 +51,7 @@ namespace FrameImpact3D
             {
                 Blend = BlendMode.Accumulate,
                 Culling = FaceCulling.None,
-                IgnoreDepth = isAlwaysOnTop,
                 SkipDepthWrite = true,
-                LiftsLines = true,
             };
 
             if (effect.IsShockEnabled)
@@ -112,13 +109,14 @@ namespace FrameImpact3D
         {
             var pattern = new ImpactPattern(ImpactKind.Flash, 1, 0);
 
-            if (settings.IgnoreDepth || render.IsCapturingScene || render.SceneDepth is not { } depth)
+            if (render.IsCapturingScene || render.SceneDepth is not { } depth)
             {
                 Draw(render, pattern, scene, settings, constants);
                 return;
             }
 
             var context = render.Context;
+            var viewport = ImpactViewport.Of(context);
             var targets = new ID3D11RenderTargetView[1];
 
             context.OMGetRenderTargets(1, targets, out var depthStencil);
@@ -128,11 +126,15 @@ namespace FrameImpact3D
                 context.OMSetRenderTargets(targets[0], null);
                 context.VSSetShaderResource(DepthSlot, depth);
 
-                Draw(render, pattern, scene, settings with { IgnoreDepth = true }, constants with { AxisV = constants.AxisV with { W = 1f } });
+                Draw(render, pattern, scene, settings with { IgnoreDepth = true }, constants with
+                {
+                    AxisV = constants.AxisV with { W = viewport.Width },
+                    AxisW = constants.AxisW with { W = viewport.Height },
+                });
             }
             finally
             {
-                context.VSSetShaderResource(DepthSlot, null!);
+                context.VSSetShaderResource(DepthSlot, null);
                 context.OMSetRenderTargets(targets[0], depthStencil);
 
                 targets[0]?.Dispose();
@@ -185,12 +187,7 @@ namespace FrameImpact3D
         private static Vector4 Tint(Color color, float strength) => new(color.ToVector3(), strength);
 
         private static RenderPipeline<TransformConstants> CreatePipeline(ID3D11Device device, ImpactKind kind)
-        {
-            var name = kind.ToString();
-            var material = new ShaderMaterial(device, typeof(ImpactRenderer).Assembly, Shader, "VS" + name, Shader, "PS" + name);
-
-            return new RenderPipeline<TransformConstants>(device, ImpactVertex.InputElements, material);
-        }
+            => new(device, ImpactVertex.InputElements, new ShaderMaterial(device, typeof(ImpactRenderer).Assembly, $"Impact{kind}Vertex", $"Impact{kind}Pixel"));
 
         public void Dispose()
         {

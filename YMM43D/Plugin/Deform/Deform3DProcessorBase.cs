@@ -1,5 +1,6 @@
 ﻿using System.Numerics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Vortice.Direct3D11;
 using Vortice.Mathematics;
 using YMM43D.Commons;
@@ -8,7 +9,7 @@ using YMM43D.Graphics.Materials;
 using YMM43D.Graphics.Meshes;
 using YukkuriMovieMaker.Commons;
 
-namespace YMM43D.Plugin
+namespace YMM43D.Plugin.Deform
 {
     public abstract class Deform3DProcessorBase<TConstants> : VideoEffect3DProcessorBase, I3DGeometrySource where TConstants : unmanaged
     {
@@ -16,6 +17,7 @@ namespace YMM43D.Plugin
 
         private static readonly Color4 Plain = new(1f, 1f, 1f, 1f);
         private readonly DeviceResourceCache<DeformResources> resources;
+        private Bending? latest;
 
         protected Deform3DProcessorBase(VideoEffect3DBase owner, IGraphicsDevicesAndContext devices) : base(owner, devices)
         {
@@ -44,16 +46,16 @@ namespace YMM43D.Plugin
 
             if (GroupMemberSolid is I3DGeometrySource source && source.TryGetGeometry(time, out var original, out var originalColors, out var originalLocal))
             {
-                geometry = BentSolid(original, constants, grid);
+                geometry = Bent(original, constants, grid);
                 colors = originalColors;
                 local = originalLocal;
 
                 return geometry.Faces.Length > 0;
             }
 
-            if (GroupMemberSolid is I3DFlatSource flat)
+            if (GroupMemberSolid is I3DFlatSource flat && flat.GetFlatLocal(time) is { } flatLocal)
             {
-                local = Bent(flat.GetFlatLocal(time));
+                local = Bent(flatLocal);
             }
             else if (GroupMemberSolid is null)
             {
@@ -68,17 +70,30 @@ namespace YMM43D.Plugin
                 return false;
             }
 
-            geometry = BentSheet(constants, grid);
+            geometry = Bent(null, constants, grid);
             colors = [Plain];
 
             return true;
         }
 
-        public override ID3D11ShaderResourceView? GetTexture(ID3D11Device device)
-            => GroupMemberSolid is I3DTextureProvider member and (I3DFlatSource or I3DGeometrySource) ? member.GetTexture(device) : base.GetTexture(device);
+        private SurfaceGeometry Bent(SurfaceGeometry? original, in TConstants constants, in DeformGrid grid)
+        {
+            if (latest is { } known
+                && ReferenceEquals(known.Original, original)
+                && known.Grid == grid
+                && MemoryMarshal.AsBytes([known.Constants]).SequenceEqual(MemoryMarshal.AsBytes([constants])))
+            {
+                return known.Geometry;
+            }
 
-        public override bool HasTexture(ID3D11Device device)
-            => GroupMemberSolid is I3DTextureProvider member and (I3DFlatSource or I3DGeometrySource) ? member.HasTexture(device) : base.HasTexture(device);
+            var geometry = original is null ? BentSheet(constants, grid) : BentSolid(original, constants, grid);
+
+            latest = new Bending(original, constants, grid, geometry);
+
+            return geometry;
+        }
+
+        private sealed record Bending(SurfaceGeometry? Original, TConstants Constants, DeformGrid Grid, SurfaceGeometry Geometry);
 
         private SurfaceGeometry BentSolid(SurfaceGeometry original, in TConstants constants, in DeformGrid grid)
         {
@@ -243,11 +258,11 @@ namespace YMM43D.Plugin
                 return new WorldBounds(new Vector3(-half), new Vector3(half)).Transform(Matrix4x4.CreateScale(span) * Matrix4x4.CreateTranslation(center) * local);
             }
 
-            if (GroupMemberSolid is I3DFlatSource flat)
+            if (GroupMemberSolid is I3DFlatSource flat && flat.GetFlatLocal(itemTime) is { } flatLocal)
             {
                 var reach = MathF.Max(extent.Depth, 0f);
 
-                return new WorldBounds(new Vector3(-half, -half, -reach), new Vector3(half, half, reach)).Transform(Bent(flat.GetFlatLocal(itemTime)));
+                return new WorldBounds(new Vector3(-half, -half, -reach), new Vector3(half, half, reach)).Transform(Bent(flatLocal));
             }
 
             if (GroupMemberSolid is I3DBounds bounded)
@@ -270,8 +285,6 @@ namespace YMM43D.Plugin
 
         private sealed class DeformResources(ID3D11Device device, Assembly assembly, string shader) : IDisposable
         {
-            private const string SolidPrelude = "#define DEFORM_SOLID 1";
-
             private DeformMesh? mesh;
             private DeformSolidMesh? solid;
             private SurfaceGeometry? builtGeometry;
@@ -279,9 +292,9 @@ namespace YMM43D.Plugin
             private DeformGrid builtGrid;
             private bool builtUsesImage;
 
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, DeformVertex.InputElements, new ShaderMaterial(device, assembly, shader));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, DeformVertex.InputElements, new ShaderMaterial(device, assembly, shader + "Vertex", "DeformPixel", "DeformDepth"));
 
-            public RenderPipeline<TransformConstants> SolidPipeline { get; } = new(device, DeformSolidVertex.InputElements, new ShaderMaterial(device, assembly, shader, SolidPrelude));
+            public RenderPipeline<TransformConstants> SolidPipeline { get; } = new(device, DeformSolidVertex.InputElements, new ShaderMaterial(device, assembly, shader + "SolidVertex", "DeformSolidPixel", "DeformSolidDepth"));
 
             public DeformSolidMesh GetSolidMesh(SurfaceGeometry geometry, IReadOnlyList<Color4> colors, in DeformGrid grid, bool usesImage)
             {

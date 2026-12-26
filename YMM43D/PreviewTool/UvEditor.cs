@@ -379,7 +379,7 @@ namespace YMM43D.PreviewTool
                     case MeshPart.Edges:
                         for (var i = 0; i < corners.Length; i++)
                         {
-                            var distance = SegmentDistance(at, screen[i], screen[(i + 1) % corners.Length]);
+                            var distance = ScreenGeometry.DistanceToSegment(at, screen[i], screen[(i + 1) % corners.Length]);
 
                             if (distance < best)
                                 (best, hit) = (distance, mesh.FaceEdges[f][i]);
@@ -451,15 +451,6 @@ namespace YMM43D.PreviewTool
             var op = (modifiers & ModifierKeys.Shift) != 0 ? SelectOp.Add : (modifiers & ModifierKeys.Control) != 0 ? SelectOp.Subtract : SelectOp.Set;
 
             selection.Apply(found, op);
-        }
-
-        private static float SegmentDistance(Vector2 point, Vector2 a, Vector2 b)
-        {
-            var span = b - a;
-            var length = span.LengthSquared();
-            var t = length < 1e-12f ? 0f : Math.Clamp(Vector2.Dot(point - a, span) / length, 0f, 1f);
-
-            return Vector2.Distance(point, a + span * t);
         }
 
         private static bool Inside(Vector2[] polygon, Vector2 point)

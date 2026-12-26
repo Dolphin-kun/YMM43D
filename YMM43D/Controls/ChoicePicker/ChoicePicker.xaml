@@ -1,0 +1,13 @@
+<controls:EditorControl x:Class="YMM43D.Controls.ChoicePicker.ChoicePicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:YMM43D.Controls">
+    <ComboBox x:Name="Choices"
+              VerticalContentAlignment="Center"
+              ItemsSource="{Binding Choices}"
+              DisplayMemberPath="Name"
+              SelectedValuePath="Value"
+              SelectedValue="{Binding Selected, UpdateSourceTrigger=Explicit}"
+              SelectionChanged="Choice_SelectionChanged"
+              DropDownOpened="Choices_DropDownOpened"/>
+</controls:EditorControl>

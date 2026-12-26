@@ -47,7 +47,7 @@ namespace YMM43D.PreviewTool
             if (edit.Item.IsLocked || (wanted.Unit is AmountUnit.Length && wanted.Start <= 0f))
                 return false;
 
-            var mesh = edit.Parameter.EnsureMesh();
+            var mesh = edit.Parameter.ShownMesh();
 
             chosen.Bind(mesh);
 

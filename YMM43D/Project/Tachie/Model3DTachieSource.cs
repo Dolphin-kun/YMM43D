@@ -14,7 +14,7 @@ using YukkuriMovieMaker.Plugin.Voice;
 
 namespace YMM43D.Project.Tachie
 {
-    internal sealed class Model3DTachieSource(IGraphicsDevicesAndContext devices) : ITachieSource2, I3DProvider, I3DBounds, I3DAlive
+    internal sealed class Model3DTachieSource(IGraphicsDevicesAndContext devices) : ITachieSource2, I3DProvider, I3DBounds, I3DAlive, I3DArrival
     {
         private const float Margin = 1.4f;
         private const float Distance = 100f;
@@ -31,8 +31,10 @@ namespace YMM43D.Project.Tachie
         private ID2D1Image? face;
         private ID2D1Image? shown;
         private TachieLook? look;
-        private object? registered;
+        private ITachieItemParameter? registered;
         public bool IsAlive { get; private set; } = true;
+
+        bool I3DArrival.HasArrived => look is not null;
 
         public bool RequiresMappedTexture => false;
 
@@ -50,6 +52,9 @@ namespace YMM43D.Project.Tachie
         public void Update(TachieSourceDescription description)
         {
             var tachie = description.Tachie;
+
+            SceneMotion.Advance(description, devices);
+            Remember(tachie.ItemParameter);
 
             Build(
                 description,
@@ -110,13 +115,11 @@ namespace YMM43D.Project.Tachie
 
             mouth.Advance(shape, voice, character.MouthOpen / 100.0, character.MouthSmooth / 1000.0, frame, fps);
 
-            look = new TachieLook(model, character, faces, item, swing, tachieTime, mouth.Weights);
+            look = new TachieLook(model, character, faces, item, description is null ? swing : item?.Springs, tachieTime, mouth.Weights);
 
             item?.ModelFile = character.File;
 
-            Remember(character);
-
-            Show(description is not null ? InScene(description) : Alone(character));
+            Show(description is not null ? InScene(description) : Alone(character, look));
         }
 
         private ID2D1Image InScene(TachieSourceDescription description)
@@ -125,11 +128,12 @@ namespace YMM43D.Project.Tachie
             var image = placed.Render(devices, description, bounds, Matrix4x4.Identity, Draw, out _, self: this, hostAppliesPlacement: true);
 
             SceneRevision.Advance();
+            SceneWaitlist.Arrive(devices, description);
 
             return image;
         }
 
-        private ID2D1Image Alone(Model3DCharacterParameter character)
+        private ID2D1Image Alone(Model3DCharacterParameter character, TachieLook standing)
         {
             var side = Math.Clamp((int)(character.Size * Margin), 16, MaxSide);
             var half = WorldScale.ToWorld(side) / 2f;
@@ -139,22 +143,24 @@ namespace YMM43D.Project.Tachie
 
             var item = new DrawContext3D { World = Matrix4x4.Identity, Opacity = 1f, Time = new FrameContext(0, 1, NominalFps) };
 
+            standing.Swing(item.Time, item.World);
+
             try
             {
                 return renderer.Render(
                     devices,
-                    side,
-                    side,
+                    new RenderArea(side, side, new Vector2(side / -2f)),
                     view,
                     projection,
-                    new Vector2(-side / 2f, -side / 2f),
                     null,
                     [],
                     new Color4(0f, 0f, 0f, 0f),
                     render => Draw(render, item));
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                FaultLog.Once("立ち絵を描けませんでした。", error);
+
                 return renderer.RenderEmpty(devices);
             }
         }
@@ -179,16 +185,16 @@ namespace YMM43D.Project.Tachie
             return bounds.Transform(look.GetLocalMatrix(model, itemTime));
         }
 
-        private void Remember(Model3DCharacterParameter character)
+        private void Remember(ITachieItemParameter item)
         {
-            if (ReferenceEquals(registered, character))
+            if (ReferenceEquals(registered, item))
                 return;
 
             if (registered is not null)
                 Provider3DRegistry.Unregister(registered, this);
 
-            Provider3DRegistry.Register(character, this, devices);
-            registered = character;
+            Provider3DRegistry.Register(item, this, devices);
+            registered = item;
         }
 
         private void Show(ID2D1Image image)

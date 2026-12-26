@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Windows.Input;
 using YMM43D.Controls.ItemPicker;
 using YMM43D.Graphics.Meshes;
@@ -16,7 +15,6 @@ namespace YMM43D.Controls.ModifierStack
         private const string AllCategory = "すべて";
         private const string Generate = "生成";
         private const string Deform = "変形";
-        private const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
 
         private static readonly IReadOnlyList<ModifierChoice> Choices =
         [
@@ -71,12 +69,12 @@ namespace YMM43D.Controls.ModifierStack
 
         public IReadOnlyList<NamedChoice<BooleanOperation>> Operations { get; } =
         [
-            new(BooleanOperation.Difference, "差分（削る）"),
-            new(BooleanOperation.Union, "合体"),
-            new(BooleanOperation.Intersect, "重なり"),
+            new(BooleanOperation.Difference, "差分"),
+            new(BooleanOperation.Union, "合成"),
+            new(BooleanOperation.Intersect, "交差"),
         ];
 
-        public IReadOnlyList<NamedChoice<string>> Targets { get; private set => Set(ref field, value); } = [];
+        public IReadOnlyList<ItemChoice> Targets { get; private set => Set(ref field, value); } = [];
 
         public ICommand ApplyCommand { get; }
 
@@ -92,7 +90,7 @@ namespace YMM43D.Controls.ModifierStack
             var selves = Properties.Select(property => property.Item).OfType<IItem>().ToArray();
             var kept = Properties.SelectMany(Read).OfType<BooleanModifier>().Select(modifier => modifier.TargetId);
 
-            Targets = ItemChoices.Build(selves, kept, shape => shape is Shape3DParameter);
+            Targets = ItemChoices.Build(selves.FirstOrDefault(), kept, item => item is ShapeItem { ShapeParameter: Shape3DParameter } && !selves.Contains(item));
         }
 
         public void AdoptLayerTargets()
@@ -118,7 +116,7 @@ namespace YMM43D.Controls.ModifierStack
             RefreshTargets();
         }
 
-        private static bool Overlaps(IItem a, IItem b) => a.Frame < b.Frame + b.Length && b.Frame < a.Frame + a.Length;
+        private static bool Overlaps(ShapeItem a, IItem b) => a.Frame < b.Frame + b.Length && b.Frame < a.Frame + a.Length;
 
         public void OpenPicker()
         {
@@ -141,15 +139,9 @@ namespace YMM43D.Controls.ModifierStack
             EndEditing();
         }
 
-        private bool Fits(ModifierChoice choice)
-        {
-            if (Search.Length == 0)
-                return Category == AllCategory || choice.Category == Category;
-
-            var compare = CultureInfo.CurrentCulture.CompareInfo;
-
-            return new[] { choice.Name }.Concat(choice.Keywords).Any(word => compare.IndexOf(word, Search, Loose) >= 0);
-        }
+        private bool Fits(ModifierChoice choice) => Search.Length == 0
+            ? Category == AllCategory || choice.Category == Category
+            : choice.Keywords.Prepend(choice.Name).Any(word => LooseSearch.Has(word, Search));
 
         private void Preview(ModifierChoice? choice)
         {

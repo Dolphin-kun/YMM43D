@@ -3,35 +3,40 @@ using System.ComponentModel.DataAnnotations;
 using System.Numerics;
 using System.Windows.Media;
 using YMM43D.Commons;
+using YMM43D.Controls.ModelBones;
+using YMM43D.Controls.ModelExpressions;
+using YMM43D.Controls.ModelMaterials;
+using YMM43D.Controls.ModelTabs;
+using YMM43D.Controls.MotionPicker;
 using YMM43D.Graphics.Models;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Plugin.Shape;
+using YukkuriMovieMaker.Json;
 using YukkuriMovieMaker.Project;
 using YukkuriMovieMaker.Settings;
 
 namespace YMM43D.Project.Model
 {
-    internal sealed class Model3DParameter(SharedDataStore? sharedData) : ShapeParameter3DBase(sharedData), IModelLook, ISceneRotation3D, ISceneScale3D, IBoneHost, IMotionHost
+    internal sealed class Model3DParameter(SharedDataStore? sharedData) : ShapeParameter3DBase(sharedData), IModelLook, ISceneRotation3D, ISceneScale3D, IBoneHost, IBoneSource, IMotionHost, IFileItem
     {
         private const string Body = "";
         private const string Rotation = "3D回転";
         private const string Stretch = "軸ごとの拡大";
         private const string Move = "動き";
         private const string Paint = "色";
-        private const string Toon = "トーン";
         private const string Feel = "質感";
         private const string Pattern = "模様";
-        private const string Parts = "材質・ボーン・表情";
+        private const string Parts = "モデルの中身";
 
         private const float FeatherSpan = 400f;
         private const float DefaultFeather = ModelPaint.DefaultFeather * FeatherSpan;
 
         private readonly ModelSwing springs = new();
-        private string syncedFile = string.Empty;
+        private readonly PoseCache poses = new();
+        private readonly BonePosing posing = new();
+        private (string File, string Motion)? before;
 
         [Display(GroupName = Body, Name = "ファイル", Description = "obj / gltf / glb / vrm / fbx / pmx のファイル")]
         [FileSelector(FileGroupType.None, CustomFilterName = "3Dモデル", CustomFilterValue = "*.obj;*.gltf;*.glb;*.vrm;*.fbx;*.pmx")]
@@ -40,50 +45,67 @@ namespace YMM43D.Project.Model
             get;
             set
             {
-                Set(ref field, value ?? string.Empty);
+                Set(ref field, value ?? string.Empty, nameof(File), nameof(HasFile), nameof(IsPlaceable), nameof(ShowsSize), nameof(ShowsScale), nameof(TakesLight), nameof(IsShaded));
                 TouchModel();
             }
         } = string.Empty;
 
-        [Display(GroupName = Body, Name = "モデルのまま", Description = "作られたときの大きさのまま出します（1 m が 100 px）")]
+        public bool HasFile => File.Length > 0;
+
+        public override bool IsPlaceable => HasFile;
+
+        [Display(GroupName = Body, Name = "原寸", Description = "作られたときの大きさのまま出します（1 m が 100 px）")]
         [ToggleSlider]
-        public bool IsActualSize { get; set => Set(ref field, value); } = true;
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
+        public bool IsActualSize { get; set => Set(ref field, value, nameof(IsActualSize), nameof(ShowsSize), nameof(ShowsScale)); } = true;
+
+        public bool ShowsSize => HasFile && !IsActualSize;
+
+        public bool ShowsScale => HasFile && IsActualSize;
 
         [Display(GroupName = Body, Name = "サイズ", Description = "いちばん長い差し渡し")]
         [AnimationSlider("F1", "px", 0, 1000)]
-        [ShowPropertyEditorWhen(nameof(IsActualSize), false)]
+        [ShowPropertyEditorWhen(nameof(ShowsSize), true)]
         public Animation Size { get; } = new(300, 0, 100000);
 
         [Display(GroupName = Body, Name = "倍率", Description = "モデルの大きさに掛ける割合")]
         [AnimationSlider("F1", "%", 0, 400)]
-        [ShowPropertyEditorWhen(nameof(IsActualSize), true)]
+        [ShowPropertyEditorWhen(nameof(ShowsScale), true)]
         public Animation Scale { get; } = new(100, 0, 100000);
 
         [Display(GroupName = Rotation, Name = "X")]
         [AnimationSlider("F1", "°", -360, 360)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation RotationX { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Rotation, Name = "Y")]
         [AnimationSlider("F1", "°", -360, 360)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation RotationY { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Rotation, Name = "Z")]
         [AnimationSlider("F1", "°", -360, 360)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation RotationZ { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Stretch, Name = "X", Description = "横に引き伸ばす割合")]
         [AnimationSlider("F1", "%", 0, 400)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation ScaleX { get; } = new(100, 0, 100000);
 
         [Display(GroupName = Stretch, Name = "Y", Description = "縦に引き伸ばす割合")]
         [AnimationSlider("F1", "%", 0, 400)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation ScaleY { get; } = new(100, 0, 100000);
 
         [Display(GroupName = Stretch, Name = "Z", Description = "奥行きに引き伸ばす割合")]
         [AnimationSlider("F1", "%", 0, 400)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation ScaleZ { get; } = new(100, 0, 100000);
 
-        public bool HasMotion => Model is { } model && (model.Animations.Length > 0 || ModelMotions.For(model, MotionFile).Count > 0);
+        public bool HasMotion => Model is { } model && ModelMotions.Names(model, MotionFile).Count > 0;
+
+        public bool IsMoving => HasMotion && Motion.Length > 0;
 
         public bool HasBones => Model is { HasBones: true };
 
@@ -96,29 +118,29 @@ namespace YMM43D.Project.Model
         [Display(GroupName = Move, Name = "モーション", Description = "モデルとは別のファイルに入っている動きを使います")]
         [FileSelector(FileGroupType.None, CustomFilterName = "動き", CustomFilterValue = "*.fbx;*.gltf;*.glb;*.vrm;*.vrma;*.vmd;*.pmx")]
         [ShowPropertyEditorWhen(nameof(HasBones), true)]
-        public string MotionFile { get; set => Set(ref field, value ?? string.Empty, nameof(MotionFile), nameof(HasMotion)); } = string.Empty;
+        public string MotionFile { get; set => Set(ref field, value ?? string.Empty, nameof(MotionFile), nameof(HasMotion), nameof(IsMoving)); } = string.Empty;
 
-        [Display(GroupName = Move, Name = "動き", Description = "ファイルに入っている動きから選びます")]
-        [MotionSelector]
+        [Display(GroupName = Move, Name = "動き", Description = "プリセットや、ファイルに入っている動きから選びます")]
+        [MotionPicker]
         [ShowPropertyEditorWhen(nameof(HasMotion), true)]
-        public string Motion { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+        public string Motion { get; set => Set(ref field, value ?? string.Empty, nameof(Motion), nameof(IsMoving)); } = string.Empty;
 
         [Display(GroupName = Move, Name = "速さ", Description = "動きを再生する速さ")]
         [AnimationSlider("F1", "%", 0, 400)]
-        [ShowPropertyEditorWhen(nameof(HasMotion), true)]
+        [ShowPropertyEditorWhen(nameof(IsMoving), true)]
         public Animation MotionSpeed { get; } = new(100, -100000, 100000);
 
         [Display(GroupName = Move, Name = "開始", Description = "動きの何秒目から始めるか")]
         [AnimationSlider("F2", "秒", 0, 60)]
-        [ShowPropertyEditorWhen(nameof(HasMotion), true)]
+        [ShowPropertyEditorWhen(nameof(IsMoving), true)]
         public Animation MotionStart { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Move, Name = "くり返す", Description = "終わりまで行ったら、はじめに戻ります")]
+        [Display(GroupName = Move, Name = "ループ再生", Description = "終わりまで行ったら、はじめに戻ります")]
         [ToggleSlider]
-        [ShowPropertyEditorWhen(nameof(HasMotion), true)]
+        [ShowPropertyEditorWhen(nameof(IsMoving), true)]
         public bool MotionLoops { get; set => Set(ref field, value); } = true;
 
-        [Display(GroupName = Move, Name = "揺らす", Description = "モデルに書かれている揺れもの（髪やスカートなど）を揺らします")]
+        [Display(GroupName = Move, Name = "揺れ", Description = "モデルに書かれている揺れもの（髪やスカートなど）を揺らします")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(HasBones), true)]
         public bool Swings
@@ -143,24 +165,28 @@ namespace YMM43D.Project.Model
 
         [Display(GroupName = Paint, Name = "色", Description = "モデルの色に掛け合わせる色")]
         [ColorPicker]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Color Tint { get => tint; set => Set(ref tint, value); }
         private Color tint = Colors.White;
 
         [Display(GroupName = Paint, Name = "陰影", Description = "光源にしたがって陰影をつけます")]
         [ToggleSlider]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public bool IsLit { get => !IsUnlit; set => IsUnlit = !value; }
 
-        public bool IsUnlit { get; set => Set(ref field, value, nameof(IsUnlit), nameof(IsLit), nameof(IsShaded)); }
+        public bool IsUnlit { get; set => Set(ref field, value, nameof(IsUnlit), nameof(IsLit), nameof(TakesLight), nameof(IsShaded)); }
 
         public bool IsToon { get; set => Set(ref field, value, nameof(IsToon), nameof(IsShaded), nameof(ToonSteps)); }
 
         public int ToonLevels { get; set => Set(ref field, Math.Clamp(value, 2, 8), nameof(ToonLevels), nameof(ToonSteps)); } = 2;
 
-        public bool IsShaded => !IsUnlit && ToonSteps >= 2;
+        public bool TakesLight => HasFile && !IsUnlit;
 
-        [Display(GroupName = Toon, Name = "段数", Description = "明るさを何段に分けて塗るか")]
+        public bool IsShaded => TakesLight && ToonSteps >= 2;
+
+        [Display(GroupName = Paint, Name = "段数", Description = "明るさを何段に分けて塗るか")]
         [TextBoxSlider("F0", "段", 1, 5)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public int ToonSteps
         {
             get => IsToon ? ToonLevels : 1;
@@ -175,68 +201,73 @@ namespace YMM43D.Project.Model
             }
         }
 
-        [Display(GroupName = Toon, Name = "影の境目", Description = "影のできる境目をずらす量")]
+        [Display(GroupName = Paint, Name = "影の境目", Description = "影のできる境目をずらす量")]
         [AnimationSlider("F0", "%", -50, 50)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Animation ToonShift { get; } = new(0, -100, 100);
 
-        [Display(GroupName = Toon, Name = "境目のぼかし", Description = "段の境目をどれだけぼかすか")]
+        [Display(GroupName = Paint, Name = "境目のぼかし", Description = "段の境目をどれだけぼかすか")]
         [AnimationSlider("F0", "%", 0, 100)]
         [ShowPropertyEditorWhen(nameof(IsShaded), true)]
         public Animation ToonFeather { get; } = new(DefaultFeather, 0, 100);
 
-        [Display(GroupName = Toon, Name = "影の色", Description = "光の当たらないところの色に掛け合わせる色")]
+        [Display(GroupName = Paint, Name = "影の色", Description = "光の当たらないところの色に掛け合わせる色")]
         [ColorPicker]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Color ShadeColor { get => shadeColor; set => Set(ref shadeColor, value); }
         private Color shadeColor = Colors.White;
 
         [Display(GroupName = Feel, Name = "凹凸", Description = "モデルに入っている法線マップのでこぼこの強さ")]
         [AnimationSlider("F0", "%", 0, 200)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Animation Bump { get; } = new(100, 0, 10000);
 
         [Display(GroupName = Feel, Name = "発光", Description = "モデルに書かれている光り方の強さで、陰影を切っていても光ります")]
         [AnimationSlider("F0", "%", 0, 300)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation Glow { get; } = new(100, 0, 10000);
 
         [Display(GroupName = Feel, Name = "金属", Description = "金属らしさ")]
         [AnimationSlider("F0", "%", 0, 100)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Animation Metallic { get; } = new(0, 0, 100);
 
-        [Display(GroupName = Feel, Name = "つるつる", Description = "表面のなめらかさ")]
+        [Display(GroupName = Feel, Name = "なめらかさ", Description = "上げるほど、映り込みや光のつやがはっきりします")]
         [AnimationSlider("F0", "%", 0, 100)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Animation Smoothness { get; } = new(0, 0, 100);
 
-        [Display(GroupName = Feel, Name = "映り込み", Description = "「3D環境」のアイテムで選んだ風景の画像を映します")]
+        [Display(GroupName = Feel, Name = "映り込み", Description = "「スカイボックス3D」で選んだ風景の画像を映します")]
         [AnimationSlider("F0", "%", 0, 100)]
-        [ShowPropertyEditorWhen(nameof(IsUnlit), false)]
+        [ShowPropertyEditorWhen(nameof(TakesLight), true)]
         public Animation Mirror { get; } = new(0, 0, 100);
 
         [Display(GroupName = Pattern, Name = "繰り返し", Description = "模様をくり返す細かさ")]
         [AnimationSlider("F0", "%", 10, 400)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation PatternScale { get; } = new(100, 1, 100000);
 
         [Display(GroupName = Pattern, Name = "横のずらし", Description = "模様を横にずらす量")]
         [AnimationSlider("F1", "%", -100, 100)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation PatternX { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Pattern, Name = "縦のずらし", Description = "模様を縦にずらす量")]
         [AnimationSlider("F1", "%", -100, 100)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation PatternY { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Pattern, Name = "回転", Description = "模様を回します")]
         [AnimationSlider("F1", "°", -180, 180)]
+        [ShowPropertyEditorWhen(nameof(HasFile), true)]
         public Animation PatternSpin { get; } = new(0, -100000, 100000);
 
         [Display(GroupName = Parts, Name = "")]
-        [ModelTabs]
+        [ModelTabsEditor]
         [ShowPropertyEditorWhen(nameof(HasParts), true)]
         public ModelTab TabRow => Tab;
 
-        public ModelTab Tab { get; set => Set(ref field, value, nameof(Tab), nameof(ShowsMaterials), nameof(ShowsBones), nameof(ShowsFaces)); } = ModelTab.Materials;
+        public ModelTab Tab { get; set => SetWithoutUndoRedo(ref field, value, nameof(Tab), nameof(ShowsMaterials), nameof(ShowsBones), nameof(ShowsFaces)); } = ModelTab.Materials;
 
         private ModelTab ShownTab => Tab switch
         {
@@ -245,24 +276,24 @@ namespace YMM43D.Project.Model
             _ => Tab,
         };
 
-        public bool ShowsMaterials => ShownTab == ModelTab.Materials;
+        public bool ShowsMaterials => HasFile && ShownTab == ModelTab.Materials;
 
         public bool ShowsBones => ShownTab == ModelTab.Bones;
 
         public bool ShowsFaces => ShownTab == ModelTab.Faces;
 
         [Display(GroupName = Parts, Name = "")]
-        [MaterialList]
+        [ModelMaterialsEditor]
         [ShowPropertyEditorWhen(nameof(ShowsMaterials), true)]
         public ImmutableList<ModelMaterialSlot> Materials { get; set => Set(ref field, value); } = [];
 
         [Display(GroupName = Parts, Name = "")]
-        [ExpressionList]
+        [ModelExpressionsEditor]
         [ShowPropertyEditorWhen(nameof(ShowsFaces), true)]
         public ImmutableList<ModelExpressionValue> Expressions { get; set => Set(ref field, value); } = [];
 
         [Display(GroupName = Parts, Name = "")]
-        [BonePoseList]
+        [ModelBonesEditor]
         [ShowPropertyEditorWhen(nameof(ShowsBones), true)]
         public ImmutableList<ModelBonePose> Bones { get; set => Set(ref field, value); } = [];
 
@@ -274,6 +305,10 @@ namespace YMM43D.Project.Model
 
         ModelData? IModelLook.Model => Model;
 
+        ImmutableList<ModelBonePose> IBoneHost.Poses { get => Bones; set => Bones = value; }
+
+        BonePosing IBoneHost.Posing => posing;
+
         internal ModelData? Model => ModelLibrary.Find(File);
 
         public Vector4 Tone => Tint.ToVector4();
@@ -281,6 +316,7 @@ namespace YMM43D.Project.Model
         private void TouchModel()
         {
             OnPropertyChanged(nameof(HasMotion));
+            OnPropertyChanged(nameof(IsMoving));
             OnPropertyChanged(nameof(HasBones));
             OnPropertyChanged(nameof(HasFaces));
             OnPropertyChanged(nameof(HasParts));
@@ -290,9 +326,28 @@ namespace YMM43D.Project.Model
             OnPropertyChanged(nameof(ShowsFaces));
         }
 
+        public override void BeginEdit()
+        {
+            base.BeginEdit();
+            before = (File, MotionFile);
+        }
+
         public override async ValueTask EndEditAsync()
         {
             await base.EndEditAsync();
+
+            if (before is { } last)
+            {
+                var replaced = last.File != File ? Model : null;
+
+                if (replaced is not null)
+                    IsUnlit = replaced.PrefersUnlit;
+
+                if (last.Motion != MotionFile || replaced is not null && FindMotion(replaced) is null)
+                    Motion = ModelMotion.Choose(Model, MotionFile, Motion);
+
+                before = null;
+            }
 
             SyncMaterials();
             SyncExpressions();
@@ -330,14 +385,6 @@ namespace YMM43D.Project.Model
             if (Model is not { } model)
                 return;
 
-            if (syncedFile != File)
-            {
-                syncedFile = File;
-
-                if (model.PrefersUnlit != IsUnlit)
-                    IsUnlit = model.PrefersUnlit;
-            }
-
             if (Materials.Select(slot => slot.Name).SequenceEqual(model.Materials))
                 return;
 
@@ -347,12 +394,12 @@ namespace YMM43D.Project.Model
             [
                 .. model.Materials.Select(name =>
                 {
-                    var kept = remaining.FirstOrDefault(slot => slot.Name == name);
+                    if (remaining.FirstOrDefault(slot => slot.Name == name) is not { } kept)
+                        return new ModelMaterialSlot(name);
 
-                    if (kept is not null)
-                        remaining.Remove(kept);
+                    remaining.Remove(kept);
 
-                    return new ModelMaterialSlot(name, kept?.Texture ?? string.Empty);
+                    return kept;
                 }),
             ];
         }
@@ -392,79 +439,29 @@ namespace YMM43D.Project.Model
 
         private float SecondsOf(ModelAnimation motion, in FrameContext time) => ModelMotion.SecondsOf(motion, time, MotionSpeed.GetFloat(time), MotionStart.GetFloat(time), MotionLoops);
 
-        ModelBonePose IBoneHost.BoneFor(string name) => BoneFor(name);
+        bool IBoneSource.IsSwinging => Swings && Model is { } model && ModelSwing.Moves(model, Bones);
 
-        void IBoneHost.DropBoneIfUntouched(string name) => DropBoneIfUntouched(name);
+        Matrix4x4 IBoneSource.GetFit(in FrameContext time) => Model is { } model ? GetFit(model, time) : Matrix4x4.Identity;
 
-        internal ModelBonePose? FindBonePose(string name)
+        IReadOnlyList<Matrix4x4>? IBoneSource.GetPose(in FrameContext time) => Model is { } model ? GetPose(model, time) : null;
+
+        void IBoneSource.Swing(in FrameContext time, in Matrix4x4 world)
         {
-            foreach (var bone in Bones)
-            {
-                if (bone.Name == name)
-                    return bone;
-            }
-
-            return null;
+            if (Model is { } model)
+                GetPose(model, time, GetLocalMatrix(model, time) * world);
         }
-
-        internal ModelBonePose BoneFor(string name)
-        {
-            if (FindBonePose(name) is { } found)
-                return found;
-
-            var made = new ModelBonePose(name);
-
-            Bones = Bones.Add(made);
-
-            return made;
-        }
-
-        internal void DropBoneIfUntouched(string name)
-        {
-            if (FindBonePose(name) is { IsUntouched: true } found)
-                Bones = Bones.Remove(found);
-        }
-
-        internal ModelPose.PoseFrames GetBoneFrames(ModelData model, in FrameContext time) => ModelPose.Compute(model.Bones, GetPose(model, time));
 
         public IReadOnlyList<Matrix4x4>? GetPose(ModelData model, in FrameContext time) => GetPose(model, time, null);
-
-        public IReadOnlyList<Matrix4x4>? GetPose(ModelData model, in FrameContext time, in Matrix4x4 world, bool advance) => GetPose(model, time, advance ? world : null);
 
         private Matrix4x4[]? GetPose(ModelData model, in FrameContext time, Matrix4x4? world)
         {
             if (!model.HasBones)
                 return null;
 
-            Matrix4x4[]? pose = null;
+            var motion = FindMotion(model);
+            var pose = poses.Get(model, motion, motion is null ? 0f : SecondsOf(motion, time), posing.Draft ?? Bones, time);
 
-            if (FindMotion(model) is { } motion)
-            {
-                pose = Identity(model.Bones.Length);
-                ModelAnimationSampler.Sample(motion, SecondsOf(motion, time), pose, null);
-            }
-
-            var posed = ModelMmd.Settle(model, BonePoses.Apply(model, Bones, time, pose));
-
-            return Swing(model, posed, time, world);
-        }
-
-        private Matrix4x4[]? Swing(ModelData model, Matrix4x4[]? pose, in FrameContext time, Matrix4x4? world)
-        {
-            if (!Swings)
-                return pose;
-
-            return springs.Apply(model, Bones, pose, time, world, Softness.GetFloat(time) / 100f, Sway.GetFloat(time) / 100f);
-        }
-
-        private static Matrix4x4[] Identity(int count)
-        {
-            var pose = new Matrix4x4[count];
-
-            for (var i = 0; i < count; i++)
-                pose[i] = Matrix4x4.Identity;
-
-            return pose;
+            return Swings ? springs.Apply(model, Bones, pose, time, world, Softness.GetFloat(time) / 100f, Sway.GetFloat(time) / 100f) : pose;
         }
 
         public IReadOnlyList<ModelImage?> GetReplacements(ModelData model)
@@ -527,8 +524,9 @@ namespace YMM43D.Project.Model
             };
         }
 
+        public Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time) => GetFit(model, time) * GetTurn(time);
 
-        public Matrix4x4 GetLocalMatrix(ModelData model, in FrameContext time)
+        private Matrix4x4 GetFit(ModelData model, in FrameContext time)
         {
             var bounds = model.Bounds;
             var extent = bounds.Max - bounds.Min;
@@ -537,149 +535,61 @@ namespace YMM43D.Project.Model
             var scale = IsActualSize ? Scale.GetFloat(time) / 100f : fitted;
             var stretch = Stretch3D.Matrix(scale, ScaleX.GetFloat(time), ScaleY.GetFloat(time), ScaleZ.GetFloat(time));
 
-            return Matrix4x4.CreateTranslation(-bounds.Center) * stretch * GetTurn(time);
+            return Matrix4x4.CreateTranslation(-bounds.Center) * stretch;
         }
 
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new Model3DSource(devices, this);
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [Size, Scale, RotationX, RotationY, RotationZ, ScaleX, ScaleY, ScaleZ, MotionSpeed, MotionStart, Softness, Sway, ToonShift, ToonFeather, Bump, Glow, Metallic, Smoothness, Mirror, PatternScale, PatternX, PatternY, PatternSpin, CameraSyncAnimation, .. PivotAnimatables, .. Bones, .. Expressions];
+            => [.. base.GetAnimatables(), Size, Scale, RotationX, RotationY, RotationZ, ScaleX, ScaleY, ScaleZ, MotionSpeed, MotionStart, Softness, Sway, ToonShift, ToonFeather, Bump, Glow, Metallic, Smoothness, Mirror, PatternScale, PatternX, PatternY, PatternSpin, .. Bones, .. Expressions];
 
-        public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
+        public IEnumerable<string> GetFiles() => FileItems.Listed([File, MotionFile, .. Materials.Select(slot => slot.Texture)]);
 
-        public override IEnumerable<string> CreateShapeItemExoFilter(int keyFrameIndex, ExoOutputDescription desc) => [];
-
-        protected override void LoadSharedData(SharedDataStore store) => store.Load<SharedData>()?.CopyTo(this);
-
-        protected override void SaveSharedData(SharedDataStore store) => store.Save(new SharedData(this));
-
-        private sealed class SharedData
+        public void ReplaceFile(string from, string to)
         {
-            public string File { get; set; } = string.Empty;
-            public bool IsActualSize { get; set; } = true;
-            public string Motion { get; set; } = string.Empty;
-            public Animation MotionSpeed { get; } = new(100, -100000, 100000);
-            public Animation MotionStart { get; } = new(0, -100000, 100000);
-            public bool MotionLoops { get; set; } = true;
-            public bool Swings { get; set; } = true;
-            public Animation Softness { get; } = new(100, 0, 100000);
-            public Animation Sway { get; } = new(200, 0, 100000);
-            public Animation Size { get; } = new(300, 0, 100000);
-            public Animation Scale { get; } = new(100, 0, 100000);
-            public Animation RotationX { get; } = new(0, -100000, 100000);
-            public Animation RotationY { get; } = new(0, -100000, 100000);
-            public Animation RotationZ { get; } = new(0, -100000, 100000);
-            public Animation ScaleX { get; } = new(100, 0, 100000);
-            public Animation ScaleY { get; } = new(100, 0, 100000);
-            public Animation ScaleZ { get; } = new(100, 0, 100000);
-            public Color Tint { get; set; } = Colors.White;
-            public bool IsUnlit { get; set; }
-            public bool IsToon { get; set; }
-            public int ToonLevels { get; set; } = 2;
-            public Animation ToonShift { get; } = new(0, -100, 100);
-            public Animation ToonFeather { get; } = new(DefaultFeather, 0, 100);
-            public Color ShadeColor { get; set; } = Colors.White;
-            public Animation Bump { get; } = new(100, 0, 10000);
-            public Animation Glow { get; } = new(100, 0, 10000);
-            public Animation Metallic { get; } = new(0, 0, 100);
-            public Animation Smoothness { get; } = new(0, 0, 100);
-            public Animation Mirror { get; } = new(0, 0, 100);
-            public Animation PatternScale { get; } = new(100, 1, 100000);
-            public Animation PatternX { get; } = new(0, -100000, 100000);
-            public Animation PatternY { get; } = new(0, -100000, 100000);
-            public Animation PatternSpin { get; } = new(0, -100000, 100000);
-            public ImmutableList<string> MaterialNames { get; set; } = [];
-            public ImmutableList<string> MaterialTextures { get; set; } = [];
-            public ImmutableList<ModelSlotBlend> MaterialBlends { get; set; } = [];
-            public ImmutableList<double> MaterialCutoffs { get; set; } = [];
+            File = FileItems.Moved(File, from, to);
+            MotionFile = FileItems.Moved(MotionFile, from, to);
 
-            public SharedData(Model3DParameter parameter)
-            {
-                File = parameter.File;
-                IsActualSize = parameter.IsActualSize;
-                Motion = parameter.Motion;
-                MotionSpeed.CopyFrom(parameter.MotionSpeed);
-                MotionStart.CopyFrom(parameter.MotionStart);
-                MotionLoops = parameter.MotionLoops;
-                Swings = parameter.Swings;
-                Softness.CopyFrom(parameter.Softness);
-                Sway.CopyFrom(parameter.Sway);
-                Size.CopyFrom(parameter.Size);
-                Scale.CopyFrom(parameter.Scale);
-                RotationX.CopyFrom(parameter.RotationX);
-                RotationY.CopyFrom(parameter.RotationY);
-                RotationZ.CopyFrom(parameter.RotationZ);
-                ScaleX.CopyFrom(parameter.ScaleX);
-                ScaleY.CopyFrom(parameter.ScaleY);
-                ScaleZ.CopyFrom(parameter.ScaleZ);
-                Tint = parameter.Tint;
-                IsUnlit = parameter.IsUnlit;
-                IsToon = parameter.IsToon;
-                ToonLevels = parameter.ToonLevels;
-                ToonShift.CopyFrom(parameter.ToonShift);
-                ToonFeather.CopyFrom(parameter.ToonFeather);
-                ShadeColor = parameter.ShadeColor;
-                Bump.CopyFrom(parameter.Bump);
-                Glow.CopyFrom(parameter.Glow);
-                Metallic.CopyFrom(parameter.Metallic);
-                Smoothness.CopyFrom(parameter.Smoothness);
-                Mirror.CopyFrom(parameter.Mirror);
-                PatternScale.CopyFrom(parameter.PatternScale);
-                PatternX.CopyFrom(parameter.PatternX);
-                PatternY.CopyFrom(parameter.PatternY);
-                PatternSpin.CopyFrom(parameter.PatternSpin);
-                MaterialNames = [.. parameter.Materials.Select(slot => slot.Name)];
-                MaterialTextures = [.. parameter.Materials.Select(slot => slot.Texture)];
-                MaterialBlends = [.. parameter.Materials.Select(slot => slot.Blend)];
-                MaterialCutoffs = [.. parameter.Materials.Select(slot => slot.Cutoff)];
-            }
+            foreach (var slot in Materials)
+                slot.Texture = FileItems.Moved(slot.Texture, from, to);
+        }
 
-            public void CopyTo(Model3DParameter parameter)
-            {
-                parameter.File = File;
-                parameter.IsActualSize = IsActualSize;
-                parameter.Motion = Motion;
-                parameter.MotionSpeed.CopyFrom(MotionSpeed);
-                parameter.MotionStart.CopyFrom(MotionStart);
-                parameter.MotionLoops = MotionLoops;
-                parameter.Swings = Swings;
-                parameter.Softness.CopyFrom(Softness);
-                parameter.Sway.CopyFrom(Sway);
-                parameter.Size.CopyFrom(Size);
-                parameter.Scale.CopyFrom(Scale);
-                parameter.RotationX.CopyFrom(RotationX);
-                parameter.RotationY.CopyFrom(RotationY);
-                parameter.RotationZ.CopyFrom(RotationZ);
-                parameter.ScaleX.CopyFrom(ScaleX);
-                parameter.ScaleY.CopyFrom(ScaleY);
-                parameter.ScaleZ.CopyFrom(ScaleZ);
-                parameter.Tint = Tint;
-                parameter.IsUnlit = IsUnlit;
-                parameter.IsToon = IsToon;
-                parameter.ToonLevels = ToonLevels;
-                parameter.ToonShift.CopyFrom(ToonShift);
-                parameter.ToonFeather.CopyFrom(ToonFeather);
-                parameter.ShadeColor = ShadeColor;
-                parameter.Bump.CopyFrom(Bump);
-                parameter.Glow.CopyFrom(Glow);
-                parameter.Metallic.CopyFrom(Metallic);
-                parameter.Smoothness.CopyFrom(Smoothness);
-                parameter.Mirror.CopyFrom(Mirror);
-                parameter.PatternScale.CopyFrom(PatternScale);
-                parameter.PatternX.CopyFrom(PatternX);
-                parameter.PatternY.CopyFrom(PatternY);
-                parameter.PatternSpin.CopyFrom(PatternSpin);
-                parameter.Materials = [.. MaterialNames.Select(Slot)];
-            }
+        public IEnumerable<TimelineResource> GetResources()
+            => [.. FileItems.Listed(File, MotionFile).ToResources(TimelineResourceType.Other), .. FileItems.Listed(Materials.Select(slot => slot.Texture)).ToResources(TimelineResourceType.Image)];
 
-            private ModelMaterialSlot Slot(string name, int index)
-            {
-                var texture = index < MaterialTextures.Count ? MaterialTextures[index] : string.Empty;
-                var blend = index < MaterialBlends.Count ? MaterialBlends[index] : ModelSlotBlend.Model;
-                var cutoff = index < MaterialCutoffs.Count ? MaterialCutoffs[index] : 0.5;
+        protected override void SaveSharedData(SharedDataStore store)
+        {
+            base.SaveSharedData(store);
+            store.Save(Json.GetClone(this)!);
+        }
 
-                return new ModelMaterialSlot(name, texture) { Blend = blend, Cutoff = cutoff };
-            }
+        protected override void LoadSharedData(SharedDataStore store)
+        {
+            if (store.Load<Model3DParameter>() is { } saved)
+                CopyFrom(saved);
+
+            base.LoadSharedData(store);
+        }
+
+        private void CopyFrom(Model3DParameter saved)
+        {
+            CopyAnimationsFrom(saved);
+
+            File = saved.File;
+            IsActualSize = saved.IsActualSize;
+            MotionFile = saved.MotionFile;
+            Motion = saved.Motion;
+            MotionLoops = saved.MotionLoops;
+            Swings = saved.Swings;
+            Tint = saved.Tint;
+            IsUnlit = saved.IsUnlit;
+            IsToon = saved.IsToon;
+            ToonLevels = saved.ToonLevels;
+            ShadeColor = saved.ShadeColor;
+            Tab = saved.Tab;
+            Materials = saved.Materials;
+            Expressions = saved.Expressions;
+            Bones = saved.Bones;
         }
     }
 }

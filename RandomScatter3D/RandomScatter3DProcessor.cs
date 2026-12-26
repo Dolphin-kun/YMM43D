@@ -23,6 +23,10 @@ namespace RandomScatter3D
 
         protected override bool UsesGroupMemberBounds => false;
 
+        protected override bool PlacesGroupMember => true;
+
+        protected override Vector3 GetPivot(in FrameContext time) => Vector3.Zero;
+
         protected override void OnUpdating(EffectDescription effectDescription) => solidSource = Live3D.KeepLast(GroupMemberSolid ?? FindSolidSource(effectDescription), solidSource);
 
         private I3DProvider? FindSolidSource(EffectDescription description)
@@ -33,41 +37,23 @@ namespace RandomScatter3D
             return SceneDepthCollector.FindSources(owner, Devices).FirstOrDefault(source => !ReferenceEquals(source, this));
         }
 
-        protected override bool TryInheritTransform(out Matrix4x4 local, out Matrix4x4 world)
-        {
-            if (GroupMemberProcessor is { } member && member.TryGetPlacement(out var placement))
-            {
-                local = Matrix4x4.Identity;
-                world = placement;
-                return true;
-            }
-
-            return base.TryInheritTransform(out local, out world);
-        }
-
         public override void Draw(in Render3DContext render, DrawContext3D item)
         {
             var time = item.Time;
 
-            Matrix4x4.Invert(render.View, out var cameraWorld);
+            Matrix4x4.Invert(render.MainView, out var cameraWorld);
             var facing = cameraWorld with { M41 = 0f, M42 = 0f, M43 = 0f, M44 = 1f };
 
             if (solidSource is { } source)
             {
+                var own = GetSolidMatrix(source);
+
                 foreach (var copy in Copies(time))
                 {
                     if (copy.Alpha <= 0f)
                         continue;
 
-                    source.Draw(render, new DrawContext3D
-                    {
-                        World = Place(copy, Matrix4x4.CreateScale(copy.Scale), facing, item.World),
-                        Opacity = item.Opacity * copy.Alpha,
-                        Blend = item.Blend,
-                        IsAlwaysOnTop = item.IsAlwaysOnTop,
-                        DepthOnly = item.DepthOnly,
-                        Time = item.Time,
-                    });
+                    source.Draw(render, item with { World = Place(copy, own * Matrix4x4.CreateScale(copy.Scale), facing, item.World), Opacity = item.Opacity * copy.Alpha, Texture = null });
                 }
 
                 return;
@@ -102,9 +88,16 @@ namespace RandomScatter3D
             var position = WorldScale.ToWorldPosition(copy.Position.X, copy.Position.Y, copy.Position.Z);
 
             if (effect.FacesCamera)
-                return scale * Matrix4x4.CreateRotationZ(-float.DegreesToRadians(copy.Angles.Z)) * facing * Matrix4x4.CreateTranslation(Vector3.Transform(position, itemWorld));
+                return scale * Matrix4x4.CreateRotationZ(-float.DegreesToRadians(copy.Angles.Z)) * GetZoom(itemWorld) * facing * Matrix4x4.CreateTranslation(Vector3.Transform(position, itemWorld));
 
             return scale * Rotation3D.ForObject(copy.Angles.X, copy.Angles.Y, copy.Angles.Z) * Matrix4x4.CreateTranslation(position) * itemWorld;
+        }
+
+        private static Matrix4x4 GetZoom(in Matrix4x4 world)
+        {
+            var side = world.X.AsVector3().Length();
+
+            return Matrix4x4.CreateScale(world.GetDeterminant() < 0f ? -side : side, world.Y.AsVector3().Length(), world.Z.AsVector3().Length());
         }
 
         private readonly record struct Copy(Vector3 Position, Vector3 Angles, float Scale, float Alpha);
@@ -119,8 +112,9 @@ namespace RandomScatter3D
             var fade = Math.Clamp(effect.EdgeFade.GetFloat(time) / 100f, 0f, 1f);
             var frame = time.Frame;
             var seed = effect.Seed;
+            var count = effect.GetCount(time);
 
-            for (var index = 0; index < effect.Count; index++)
+            for (var index = 0; index < count; index++)
             {
                 var start = new Vector3(Signed(seed, index, 0), Signed(seed, index, 1), Signed(seed, index, 2)) * range / 2f;
                 var velocity = Direction(seed, index) * (Unit(seed, index, 6) * maxSpeed);
@@ -164,7 +158,7 @@ namespace RandomScatter3D
 
         private float GetReach(in FrameContext itemTime)
         {
-            if (solidSource is I3DBounds solid && solid.GetLocalBounds(itemTime) is { IsEmpty: false } bounds)
+            if (solidSource is I3DBounds solid && solid.GetLocalBounds(itemTime).Transform(GetSolidMatrix(solidSource)) is { IsEmpty: false } bounds)
                 return MathF.Max(bounds.Min.Length(), bounds.Max.Length());
 
             return TryGetSize(out var size, out _) ? WorldScale.ToWorld(MathF.Max(size.X, size.Y) / 2f) : 0f;

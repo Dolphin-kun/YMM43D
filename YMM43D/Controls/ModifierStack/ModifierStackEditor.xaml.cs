@@ -1,103 +1,44 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using YukkuriMovieMaker.Commons;
+using YMM43D.Controls.ItemPicker;
 
 namespace YMM43D.Controls.ModifierStack
 {
-    public partial class ModifierStackEditor : UserControl, IPropertyEditorControl
+    public partial class ModifierStackEditor : EditorControl
     {
-        public event EventHandler? BeginEdit;
-
-        public event EventHandler? EndEdit;
+        private readonly PopupCloser closer;
 
         public ModifierStackEditor()
         {
             InitializeComponent();
 
-            DataContextChanged += OnDataContextChanged;
+            closer = new PopupCloser(this, Picker, AddButton);
+            DataContextChanged += (_, _) => ViewModel?.AdoptLayerTargets();
         }
 
-        public void SetFocus() => ModifierList.Focus();
+        private ModifierStackEditorViewModel? ViewModel => DataContext as ModifierStackEditorViewModel;
 
-        private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        public override void SetFocus() => ModifierList.Focus();
+
+        private void Targets_DropDownOpened(object? sender, EventArgs e) => ViewModel?.RefreshTargets();
+
+        private void Value_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (e.OldValue is ModifierStackEditorViewModel before)
-            {
-                before.BeginEdit -= Slider_BeginEdit;
-                before.EndEdit -= Slider_EndEdit;
-            }
-
-            if (e.NewValue is ModifierStackEditorViewModel after)
-            {
-                after.BeginEdit += Slider_BeginEdit;
-                after.EndEdit += Slider_EndEdit;
-                after.AdoptLayerTargets();
-            }
-        }
-
-        private void Slider_BeginEdit(object? sender, EventArgs e) => BeginEdit?.Invoke(this, e);
-
-        private void Slider_EndEdit(object? sender, EventArgs e) => EndEdit?.Invoke(this, e);
-
-        private void Targets_DropDownOpened(object? sender, EventArgs e) => (DataContext as ModifierStackEditorViewModel)?.RefreshTargets();
-
-        private void ModifierList_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => ListWheel.PassOn(ModifierList, e);
-
-        private Window? host;
-
-        private void AddButton_Checked(object sender, RoutedEventArgs e) => (DataContext as ModifierStackEditorViewModel)?.OpenPicker();
-
-        private void Picker_Opened(object? sender, EventArgs e)
-        {
-            host = Window.GetWindow(this);
-
-            if (host is not null)
-            {
-                host.PreviewMouseDown += Host_PreviewMouseDown;
-                host.Deactivated += Host_Deactivated;
-            }
-
-            SearchBox.Focus();
-        }
-
-        private void Picker_Closed(object? sender, EventArgs e)
-        {
-            if (host is not null)
-            {
-                host.PreviewMouseDown -= Host_PreviewMouseDown;
-                host.Deactivated -= Host_Deactivated;
-                host = null;
-            }
-
-            AddButton.IsChecked = false;
-            (DataContext as ModifierStackEditorViewModel)?.ClosePicker();
-        }
-
-        private void Host_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-        {
-            if (InsidePicker(e.OriginalSource))
+            if (e.AddedItems.Count == 0 || e.RemovedItems.Count == 0)
                 return;
 
-            e.Handled = true;
-            Close();
+            Slider_BeginEdit(sender, e);
+            (e.AddedItems[0] as ItemChoice)?.Claim();
+            Choice_SelectionChanged(sender, e);
+            Slider_EndEdit(sender, e);
         }
 
-        private void Host_Deactivated(object? sender, EventArgs e) => Close();
+        private void AddButton_Checked(object sender, RoutedEventArgs e) => ViewModel?.OpenPicker();
 
-        private bool InsidePicker(object source)
-        {
-            for (var at = source as DependencyObject; at is not null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
-            {
-                if (ReferenceEquals(at, Picker.Child))
-                    return true;
-            }
+        private void Picker_Opened(object? sender, EventArgs e) => SearchBox.Focus();
 
-            return false;
-        }
-
-        private void Close() => AddButton.IsChecked = false;
+        private void Picker_Closed(object? sender, EventArgs e) => ViewModel?.ClosePicker();
 
         private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
@@ -106,7 +47,7 @@ namespace YMM43D.Controls.ModifierStack
             else if (e.Key == Key.Down)
                 FocusItem(CategoryList);
             else if (e.Key == Key.Escape)
-                Close();
+                closer.Close();
             else
                 return;
 
@@ -129,7 +70,7 @@ namespace YMM43D.Controls.ModifierStack
         {
             if (e.Key == Key.Return)
             {
-                Close();
+                closer.Close();
             }
             else if (e.Key is Key.Back or Key.Escape or Key.Left)
             {
@@ -138,7 +79,7 @@ namespace YMM43D.Controls.ModifierStack
             else if (e.Key == Key.Delete)
             {
                 ChoiceList.SelectedIndex = -1;
-                Close();
+                closer.Close();
             }
             else
             {
@@ -151,7 +92,7 @@ namespace YMM43D.Controls.ModifierStack
         private void ChoiceList_MouseUp(object sender, MouseButtonEventArgs e)
         {
             if (e.OriginalSource is not ScrollViewer && ChoiceList.SelectedItem is not null)
-                Close();
+                closer.Close();
         }
 
         private void FocusChoices()

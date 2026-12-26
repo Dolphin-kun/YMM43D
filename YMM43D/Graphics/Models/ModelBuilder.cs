@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Numerics;
 using Vortice.Mathematics;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
@@ -9,7 +10,7 @@ namespace YMM43D.Graphics.Models
         private readonly List<Vertex> vertices = [];
         private readonly List<uint> indices = [];
         private readonly List<ModelPart> parts = [];
-        private readonly List<ModelImage> images = [];
+        private readonly List<Task<ModelImage?>> images = [];
         private readonly List<string> materials = [];
         private readonly Dictionary<string, int> materialKeys = [with(StringComparer.Ordinal)];
 
@@ -20,7 +21,7 @@ namespace YMM43D.Graphics.Models
         private int partImage = -1;
         private int partMaterial = -1;
         private ModelBlend partBlend = ModelBlend.Opaque;
-        private float partCutoff = 0.5f;
+        private float partCutoff;
         private bool partUnlit;
         private ModelSurface partSurface = ModelSurface.Default;
 
@@ -29,6 +30,8 @@ namespace YMM43D.Graphics.Models
         public List<ModelMorph> Morphs { get; } = [];
 
         public List<ModelExpression> Expressions { get; } = [];
+
+        public HashSet<int> FaceMorphs { get; } = [];
 
         public List<ModelAnimation> Animations { get; } = [];
 
@@ -50,10 +53,23 @@ namespace YMM43D.Graphics.Models
 
         public int VertexCount => vertices.Count;
 
-        public int AddImage(ModelImage image)
+        public int AddImage(string name, Func<ModelImage> load)
         {
-            images.Add(image);
+            images.Add(Task.Run(Loaded));
             return images.Count - 1;
+
+            ModelImage? Loaded()
+            {
+                try
+                {
+                    return load();
+                }
+                catch (Exception error)
+                {
+                    FaultLog.Once($"3Dモデルの画像 {name} を読み込めませんでした。", error);
+                    return null;
+                }
+            }
         }
 
         public void BeginPart(
@@ -62,7 +78,7 @@ namespace YMM43D.Graphics.Models
             string key,
             string name,
             ModelBlend blend = ModelBlend.Opaque,
-            float cutoff = 0.5f,
+            float cutoff = 0f,
             bool unlit = false,
             ModelSurface? surface = null)
         {
@@ -84,9 +100,9 @@ namespace YMM43D.Graphics.Models
         public uint AddVertex(Vector3 position, Vector3 normal, Vector2 texCoord, Vector4 color)
             => AddVertex(position, normal, texCoord, color, ModelInfluence.None);
 
-        public uint AddVertex(Vector3 position, Vector3 normal, Vector2 texCoord, Vector4 color, in ModelInfluence influence)
+        public uint AddVertex(Vector3 position, Vector3 normal, Vector2 texCoord, Vector4 color, in ModelInfluence influence, Vector2 secondTexCoord = default)
         {
-            vertices.Add(new Vertex(position, new Color4(color), texCoord, normal));
+            vertices.Add(new Vertex(position, new Color4(color), texCoord, normal) { SecondTexCoord = secondTexCoord });
             influences.Add(influence);
             return (uint)(vertices.Count - 1);
         }
@@ -106,6 +122,20 @@ namespace YMM43D.Graphics.Models
 
         public Vector3 PositionOf(uint index) => vertices[(int)index].Position;
 
+        public void FillFlatNormal(uint a, uint b, uint c)
+        {
+            var normal = Vector3.Cross(PositionOf(b) - PositionOf(a), PositionOf(c) - PositionOf(a));
+
+            if (normal.LengthSquared() <= 1e-20f)
+                return;
+
+            normal = Vector3.Normalize(normal);
+
+            SetNormal(a, normal);
+            SetNormal(b, normal);
+            SetNormal(c, normal);
+        }
+
         public void SetNormal(uint index, Vector3 normal)
         {
             var vertex = vertices[(int)index];
@@ -120,11 +150,10 @@ namespace YMM43D.Graphics.Models
             if (indices.Count == 0 && Animations.Count == 0)
                 throw new InvalidDataException("三角形が1つもありません。");
 
-            var used = parts.Select(part => part.Material).Distinct().Order().ToArray();
-            var renumbered = parts
-                .Select(part => part with { Material = Array.IndexOf(used, part.Material) })
-                .ToArray();
+            DropUnusedVertices();
+            ModelFace.Smooth(vertices, indices, parts, MovedBy(FaceMorphs), MovedBy(MorphsOf("blink", "まばたき")), MovedBy(MorphsOf("a", "aa", "あ")));
 
+            var used = parts.Select(part => part.Material).Distinct().Order().ToArray();
             var skinned = Bones.Count > 0
                 && (vertices.Count == 0 || influences.Any(influence => !influence.IsEmpty));
 
@@ -134,11 +163,17 @@ namespace YMM43D.Graphics.Models
             if (parts.Any(part => part.Surface.HasBump))
                 FillTangents();
 
+            var loaded = Task.WhenAll(images).GetAwaiter().GetResult();
+            var kept = Enumerable.Range(0, loaded.Length).Where(index => loaded[index] is not null).ToArray();
+            var renumbered = parts
+                .Select(part => part with { Material = Array.IndexOf(used, part.Material), Image = Kept(part.Image), Surface = KeptIn(part.Surface) })
+                .ToArray();
+
             return new ModelData(
                 [.. vertices],
                 [.. indices],
                 renumbered,
-                [.. images],
+                [.. loaded.OfType<ModelImage>()],
                 [.. used.Select(index => materials[index])],
                 skinned ? [.. Bones] : null,
                 skinned ? [.. influences] : null,
@@ -154,6 +189,62 @@ namespace YMM43D.Graphics.Models
                 Inherits = skinned ? [.. Inherits] : [],
                 BoneOrder = skinned ? [.. BoneOrder] : [],
             };
+
+            int Kept(int image) => Array.IndexOf(kept, image);
+
+            ModelSurface KeptIn(ModelSurface surface) => kept.Length == loaded.Length ? surface : surface with
+            {
+                BumpImage = Kept(surface.BumpImage),
+                GlowImage = Kept(surface.GlowImage),
+                FeelImage = Kept(surface.FeelImage),
+                ShadeImage = Kept(surface.ShadeImage),
+                SphereImage = Kept(surface.SphereImage),
+            };
+        }
+
+        private IEnumerable<int> MorphsOf(params string[] names)
+            => Expressions.FirstOrDefault(one => names.Contains(one.Preset) || names.Contains(one.Name))?.Binds.Select(bind => bind.Morph) ?? [];
+
+        private HashSet<uint> MovedBy(IEnumerable<int> morphs) => [.. morphs.SelectMany(morph => Morphs[morph].Deltas).Select(delta => delta.Vertex)];
+
+        private void DropUnusedVertices()
+        {
+            var isUsed = new bool[vertices.Count];
+
+            foreach (var index in indices)
+                isUsed[index] = true;
+
+            if (!isUsed.Contains(false))
+                return;
+
+            var moved = new int[isUsed.Length];
+            var kept = 0;
+
+            for (var i = 0; i < isUsed.Length; i++)
+            {
+                moved[i] = isUsed[i] ? kept : -1;
+
+                if (!isUsed[i])
+                    continue;
+
+                vertices[kept] = vertices[i];
+                influences[kept] = influences[i];
+                kept++;
+            }
+
+            vertices.RemoveRange(kept, vertices.Count - kept);
+            influences.RemoveRange(kept, influences.Count - kept);
+
+            for (var i = 0; i < indices.Count; i++)
+                indices[i] = (uint)moved[indices[i]];
+
+            for (var i = 0; i < Morphs.Count; i++)
+            {
+                Morphs[i] = Morphs[i] with
+                {
+                    Deltas = [.. Morphs[i].Deltas.Where(delta => delta.Vertex < moved.Length && moved[delta.Vertex] >= 0).Select(delta => delta with { Vertex = (uint)moved[delta.Vertex] })],
+                };
+            }
         }
 
         private void HoldStillVertices()
@@ -167,7 +258,7 @@ namespace YMM43D.Graphics.Models
 
                 if (rest < 0)
                 {
-                    Bones.Add(new ModelBone("（動かないところ）", -1, Matrix4x4.Identity, Matrix4x4.Identity));
+                    Bones.Add(new ModelBone("（動かないところ）", -1, Matrix4x4.Identity, Matrix4x4.Identity) { IsHidden = true });
                     rest = Bones.Count - 1;
                 }
 
@@ -202,38 +293,43 @@ namespace YMM43D.Graphics.Models
             var along = new Vector3[vertices.Count];
             var across = new Vector3[vertices.Count];
 
-            for (var i = 0; i + 2 < indices.Count; i += 3)
+            foreach (var part in parts)
             {
-                var ia = (int)indices[i];
-                var ib = (int)indices[i + 1];
-                var ic = (int)indices[i + 2];
+                var usesSecond = part.Surface.BumpUsesSecondUv;
 
-                var a = vertices[ia];
-                var b = vertices[ib];
-                var c = vertices[ic];
+                for (var i = part.IndexStart; i + 2 < part.IndexStart + part.IndexCount; i += 3)
+                {
+                    var ia = (int)indices[i];
+                    var ib = (int)indices[i + 1];
+                    var ic = (int)indices[i + 2];
 
-                var edge1 = b.Position - a.Position;
-                var edge2 = c.Position - a.Position;
+                    var a = vertices[ia];
+                    var b = vertices[ib];
+                    var c = vertices[ic];
 
-                var uv1 = b.TexCoord - a.TexCoord;
-                var uv2 = c.TexCoord - a.TexCoord;
+                    var edge1 = b.Position - a.Position;
+                    var edge2 = c.Position - a.Position;
 
-                var area = uv1.X * uv2.Y - uv2.X * uv1.Y;
+                    var uv1 = usesSecond ? b.SecondTexCoord - a.SecondTexCoord : b.TexCoord - a.TexCoord;
+                    var uv2 = usesSecond ? c.SecondTexCoord - a.SecondTexCoord : c.TexCoord - a.TexCoord;
 
-                if (MathF.Abs(area) < 1e-12f)
-                    continue;
+                    var area = uv1.X * uv2.Y - uv2.X * uv1.Y;
 
-                var scale = 1f / area;
-                var tangent = (edge1 * uv2.Y - edge2 * uv1.Y) * scale;
-                var other = (edge2 * uv1.X - edge1 * uv2.X) * scale;
+                    if (MathF.Abs(area) < 1e-12f)
+                        continue;
 
-                along[ia] += tangent;
-                along[ib] += tangent;
-                along[ic] += tangent;
+                    var scale = 1f / area;
+                    var tangent = (edge1 * uv2.Y - edge2 * uv1.Y) * scale;
+                    var other = (edge2 * uv1.X - edge1 * uv2.X) * scale;
 
-                across[ia] += other;
-                across[ib] += other;
-                across[ic] += other;
+                    along[ia] += tangent;
+                    along[ib] += tangent;
+                    along[ic] += tangent;
+
+                    across[ia] += other;
+                    across[ib] += other;
+                    across[ic] += other;
+                }
             }
 
             for (var i = 0; i < vertices.Count; i++)

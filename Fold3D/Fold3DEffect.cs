@@ -4,7 +4,6 @@ using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
 
@@ -50,8 +49,6 @@ namespace Fold3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Fold3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [Angle, AxisAngle, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), Angle, AxisAngle, Gloss, GlossSharpness];
     }
 }

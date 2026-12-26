@@ -4,8 +4,6 @@ namespace YMM43D.Graphics.Meshes
 {
     public static class MeshMarks
     {
-        private const float Weld = 1e-4f;
-
         public static (MeshTopology Mesh, int[] Added)? Marked(this MeshTopology mesh, IReadOnlyCollection<int> edges, Func<EdgeMark, EdgeMark> change)
         {
             var chosen = mesh.ExistingEdges(edges);
@@ -67,10 +65,10 @@ namespace YMM43D.Graphics.Meshes
             if (from.Marks.Count == 0)
                 return to.WithUvs(uvs).WithKeys(keys).WithWeights(weights);
 
-            var places = new Dictionary<(long, long, long), int>();
+            var places = new Dictionary<PointKey, int>();
 
             for (var i = 0; i < to.Points.Length; i++)
-                places.TryAdd(KeyOf(to.Points[i]), i);
+                places.TryAdd(PointKey.Of(to.Points[i]), i);
 
             var marks = new Dictionary<MeshEdge, EdgeMark>(to.Marks);
             var lost = new List<(Vector3 A, Vector3 B, EdgeMark Mark)>();
@@ -79,8 +77,8 @@ namespace YMM43D.Graphics.Meshes
             {
                 var (a, b) = (from.Points[edge.A], from.Points[edge.B]);
 
-                if (places.TryGetValue(KeyOf(a), out var na)
-                    && places.TryGetValue(KeyOf(b), out var nb)
+                if (places.TryGetValue(PointKey.Of(a), out var na)
+                    && places.TryGetValue(PointKey.Of(b), out var nb)
                     && to.FindEdge(na, nb) >= 0)
                 {
                     marks.TryAdd(MeshTopology.Key(na, nb), mark);
@@ -123,13 +121,10 @@ namespace YMM43D.Graphics.Meshes
 
             var t = Vector3.Dot(point - a, span) / length;
 
-            if (t is < -Weld or > 1f + Weld)
+            if (t is < -PointKey.Weld or > 1f + PointKey.Weld)
                 return false;
 
-            return Vector3.DistanceSquared(point, a + span * t) <= Weld * Weld * MathF.Max(1f, length);
+            return Vector3.DistanceSquared(point, a + span * t) <= PointKey.Weld * PointKey.Weld * MathF.Max(1f, length);
         }
-
-        private static (long, long, long) KeyOf(in Vector3 point)
-            => ((long)MathF.Round(point.X / Weld), (long)MathF.Round(point.Y / Weld), (long)MathF.Round(point.Z / Weld));
     }
 }

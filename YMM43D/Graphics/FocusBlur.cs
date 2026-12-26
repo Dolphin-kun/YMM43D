@@ -10,12 +10,11 @@ namespace YMM43D.Graphics
 {
     public sealed class FocusBlur : IDisposable
     {
-        private const string Shader = "Focus.hlsl";
         private const int TileSize = 8;
         private const float MostRadius = 200f;
 
         private static readonly DeviceResourceCache<Shaders> shared = new(device => new Shaders(device));
-        private static readonly ID3D11ShaderResourceView[] Unbound = [null!, null!, null!, null!];
+        private static readonly ID3D11ShaderResourceView[] Unbound = [null!, null!, null!, null!, null!];
 
         private Layers? layers;
 
@@ -72,8 +71,8 @@ namespace YMM43D.Graphics
             Pass(context, shaders.Prepare, [held.Color.Target, held.Info.Target], halfWidth, halfHeight, [scene, depth]);
             Pass(context, shaders.Tiles, [held.Tiles.Target], tileWidth, tileHeight, [held.Info.View, held.Color.View]);
             Pass(context, shaders.Dilate, [held.Reach.Target], tileWidth, tileHeight, [held.Tiles.View]);
-            Pass(context, shaders.Gather, [held.Blurred.Target, held.Front.Target], halfWidth, halfHeight, [held.Color.View, held.Info.View, held.Reach.View]);
-            Pass(context, shaders.Combine, [held.Focused.Target], usedWidth, usedHeight, [scene, depth, held.Blurred.View, held.Front.View]);
+            Pass(context, shaders.Gather, [held.Soft.Target, held.Front.Target, held.Share.Target], halfWidth, halfHeight, [held.Color.View, held.Info.View, held.Reach.View]);
+            Pass(context, shaders.Combine, [held.Focused.Target], usedWidth, usedHeight, [scene, depth, held.Soft.View, held.Front.View, held.Share.View]);
 
             context.PSSetShaderResources(0, Unbound);
 
@@ -124,9 +123,10 @@ namespace YMM43D.Graphics
                 Focused = new FloatLayer(device, width, height);
                 Color = new FloatLayer(device, halfWidth, halfHeight);
                 Info = new FloatLayer(device, halfWidth, halfHeight, Format.R32G32_Float);
-                Blurred = new FloatLayer(device, halfWidth, halfHeight);
-                Front = new FloatLayer(device, halfWidth, halfHeight, Format.R16_Float);
-                Tiles = new FloatLayer(device, (halfWidth + TileSize - 1) / TileSize, (halfHeight + TileSize - 1) / TileSize, Format.R16_Float);
+                Soft = new FloatLayer(device, halfWidth, halfHeight);
+                Front = new FloatLayer(device, halfWidth, halfHeight);
+                Share = new FloatLayer(device, halfWidth, halfHeight, Format.R16G16_Float);
+                Tiles = new FloatLayer(device, (halfWidth + TileSize - 1) / TileSize, (halfHeight + TileSize - 1) / TileSize, Format.R16G16_Float);
                 Reach = new FloatLayer(device, Tiles.Width, Tiles.Height, Format.R16_Float);
             }
 
@@ -142,9 +142,11 @@ namespace YMM43D.Graphics
 
             public FloatLayer Info { get; }
 
-            public FloatLayer Blurred { get; }
+            public FloatLayer Soft { get; }
 
             public FloatLayer Front { get; }
+
+            public FloatLayer Share { get; }
 
             public FloatLayer Tiles { get; }
 
@@ -154,8 +156,9 @@ namespace YMM43D.Graphics
             {
                 Reach.Dispose();
                 Tiles.Dispose();
+                Share.Dispose();
                 Front.Dispose();
-                Blurred.Dispose();
+                Soft.Dispose();
                 Info.Dispose();
                 Color.Dispose();
                 Focused.Dispose();
@@ -168,12 +171,12 @@ namespace YMM43D.Graphics
             {
                 var assembly = typeof(FocusBlur).Assembly;
 
-                Vertex = device.CreateVertexShader(ShaderLibrary.Compile(assembly, Shader, "VSMain", "vs_5_0"));
-                Prepare = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSPrepare", "ps_5_0"));
-                Tiles = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSTiles", "ps_5_0"));
-                Dilate = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSDilate", "ps_5_0"));
-                Gather = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSGather", "ps_5_0"));
-                Combine = device.CreatePixelShader(ShaderLibrary.Compile(assembly, Shader, "PSCombine", "ps_5_0"));
+                Vertex = device.CreateVertexShader(ShaderLibrary.Load(assembly, "ScreenVertex"));
+                Prepare = device.CreatePixelShader(ShaderLibrary.Load(assembly, "FocusPrepare"));
+                Tiles = device.CreatePixelShader(ShaderLibrary.Load(assembly, "FocusTiles"));
+                Dilate = device.CreatePixelShader(ShaderLibrary.Load(assembly, "FocusDilate"));
+                Gather = device.CreatePixelShader(ShaderLibrary.Load(assembly, "FocusGather"));
+                Combine = device.CreatePixelShader(ShaderLibrary.Load(assembly, "FocusCombine"));
                 Constants = D3D11Buffers.CreateConstantBuffer<FocusConstants>(device);
             }
 

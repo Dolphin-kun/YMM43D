@@ -109,7 +109,7 @@ namespace YMM43D.PreviewTool
                     if (view.ToScreen(a) is not { } from || view.ToScreen(b) is not { } to)
                         continue;
 
-                    var distance = ScreenRegion.DistanceToSegment(screen, from, to);
+                    var distance = ScreenGeometry.DistanceToSegment(screen, from, to);
 
                     if (distance >= nearest)
                         continue;

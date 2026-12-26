@@ -163,33 +163,20 @@ namespace YMM43D.Graphics.Meshes
                 }
             }
 
-            for (var corner = 0; corner < mesh.Points.Length; corner++)
+            foreach (var around in chosen.SelectMany(f => mesh.Faces[f].Select(corner => (Corner: corner, Face: f))).GroupBy(one => one.Corner, one => one.Face))
             {
-                var around = new List<int>();
-
-                foreach (var f in chosen)
+                foreach (var (fan, isClosed) in Fans(mesh, around.Key, [.. around]))
                 {
-                    if (mesh.Faces[f].Contains(corner))
-                        around.Add(f);
+                    if (fan.Count < (isClosed ? 3 : 2))
+                        continue;
+
+                    var cap = fan.Select(face => inner[(face, around.Key)]);
+                    var lean = fan.Aggregate(Vector3.Zero, (sum, face) => sum + mesh.NormalOf(face));
+
+                    faces.Add(Facing(points, [.. isClosed ? cap : cap.Append(around.Key)], lean));
+                    groups.Add(mesh.Groups[fan[0]]);
+                    smooth.Add(false);
                 }
-
-                if (around.Count < 3)
-                    continue;
-
-                var ring = Ring(mesh, corner, [.. around], onFace);
-
-                if (ring.Length < 3)
-                    continue;
-
-                var cap = ring.Select(one => inner[(one, corner)]).ToArray();
-                var lean = Vector3.Zero;
-
-                foreach (var f in around)
-                    lean += mesh.NormalOf(f);
-
-                faces.Add(Facing(points, cap, lean));
-                groups.Add(mesh.Groups[around[0]]);
-                smooth.Add(false);
             }
 
             return mesh.Rebuilt(points, faces, groups, smooth, mesh.LooseEdges, mesh.IsIsolated, inner.Values);
@@ -462,60 +449,29 @@ namespace YMM43D.Graphics.Meshes
             return Vector3.Dot(-sum, lean) >= 0f ? corners : [.. Enumerable.Reverse(corners)];
         }
 
-        private static int[] Ring(MeshTopology mesh, int corner, int[] around, HashSet<int> onFace)
+        private static List<(List<int> Faces, bool IsClosed)> Fans(MeshTopology mesh, int corner, HashSet<int> around)
         {
-            var order = new List<int> { around[0] };
-            var left = new HashSet<int>(around.Skip(1));
+            var beside = around.ToDictionary(face => face, face => mesh.VertexEdges[corner].Select(edge => mesh.EdgeFaces[edge]).Where(sides => sides.Contains(face)).SelectMany(sides => sides).Where(side => side != face && around.Contains(side)).ToArray());
+            var left = new HashSet<int>(around);
+            var fans = new List<(List<int>, bool)>();
 
-            while (left.Count > 0)
+            foreach (var start in around.OrderBy(face => beside[face].Length))
             {
-                var last = order[^1];
-                var next = -1;
+                if (!left.Remove(start))
+                    continue;
 
-                foreach (var edge in mesh.VertexEdges[corner])
+                var fan = new List<int> { start };
+
+                while (beside[fan[^1]].FirstOrDefault(left.Contains, -1) is >= 0 and var next)
                 {
-                    var sides = mesh.EdgeFaces[edge];
-
-                    if (!sides.Contains(last))
-                        continue;
-
-                    foreach (var side in sides)
-                    {
-                        if (side != last && left.Contains(side) && onFace.Contains(side))
-                        {
-                            next = side;
-
-                            break;
-                        }
-                    }
-
-                    if (next >= 0)
-                        break;
+                    fan.Add(next);
+                    left.Remove(next);
                 }
 
-                if (next < 0)
-                    return [];
-
-                order.Add(next);
-                left.Remove(next);
+                fans.Add((fan, beside[start].Length > 1));
             }
 
-            var normal = Vector3.Zero;
-
-            foreach (var face in order)
-                normal += mesh.NormalOf(face);
-
-            if (normal.LengthSquared() <= 1e-12f)
-                return [.. order];
-
-            normal = Vector3.Normalize(normal);
-
-            var first = mesh.NormalOf(order[0]);
-            var second = mesh.NormalOf(order[1 % order.Count]);
-
-            return Vector3.Dot(Vector3.Cross(first, second), normal) >= 0f
-                ? [.. order]
-                : [.. Enumerable.Reverse(order)];
+            return fans;
         }
     }
 }

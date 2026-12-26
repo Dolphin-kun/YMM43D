@@ -4,16 +4,16 @@ namespace YMM43D.Project.Items
 {
     public enum ShadowQuality
     {
-        [Display(Name = "粗い", Description = "512 × 512 で、軽いがふちがギザギザになりやすい")]
+        [Display(Name = "低", Description = "512 × 512 で、軽いがふちがギザギザになりやすい")]
         Low,
 
-        [Display(Name = "普通", Description = "1024 × 1024")]
+        [Display(Name = "中", Description = "1024 × 1024")]
         Normal,
 
-        [Display(Name = "細かい", Description = "2048 × 2048")]
+        [Display(Name = "高", Description = "2048 × 2048")]
         High,
 
-        [Display(Name = "とても細かい", Description = "4096 × 4096 で、広い場面でもくっきりするがメモリを多く使う")]
+        [Display(Name = "最高", Description = "4096 × 4096 で、広い場面でもくっきりするがメモリを多く使う")]
         Highest,
     }
 

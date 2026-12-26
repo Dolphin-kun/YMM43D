@@ -21,10 +21,7 @@ namespace YMM43D.PreviewTool
         private Vector3 planeNormal;
         private Vector3 anchor;
 
-        private Vector3 turnRight;
-        private Vector3 turnUp;
-        private float lastAngle;
-        private float rawTurn;
+        private TurnGrip grip;
         private float appliedTurn;
 
         private Vector3 rawShift;
@@ -140,7 +137,7 @@ namespace YMM43D.PreviewTool
             Snapped = SnapTargets.None;
 
             rawShift = appliedShift = Vector3.Zero;
-            rawTurn = appliedTurn = 0f;
+            appliedTurn = 0f;
             appliedRatio = 1f;
 
             if (TransformGizmo.IsAxis(grabbed))
@@ -166,14 +163,11 @@ namespace YMM43D.PreviewTool
             if (TransformGizmo.IsTurn(grabbed))
             {
                 axis = gizmo.TurnAxis(grabbed);
-                (turnRight, turnUp) = TransformGizmo.PlaneBasis(axis);
 
-                var angle = GizmoTurn.Measure(ray, pivotWorld, axis, turnRight, turnUp);
-
-                if (float.IsNaN(angle))
+                if (TurnGrip.Grab(gizmo, axis, ray) is not { } held)
                     return Fail();
 
-                lastAngle = angle;
+                grip = held;
 
                 return true;
             }
@@ -335,18 +329,10 @@ namespace YMM43D.PreviewTool
 
         private bool Turn(in PickRay ray, in SnapSettings snap, Shape3DParameter target, MeshTopology built)
         {
-            var angle = GizmoTurn.Measure(ray, pivotWorld, axis, turnRight, turnUp);
-
-            if (float.IsNaN(angle))
+            if (grip.Degrees(ray) is not { } turned)
                 return false;
 
-            var step = angle - lastAngle;
-
-            step -= MathF.Tau * MathF.Round(step / MathF.Tau);
-            lastAngle = angle;
-            rawTurn += float.RadiansToDegrees(step);
-
-            var wanted = snap.SnapsToIncrement ? snap.Grid.SnapTurn(0f, rawTurn) : rawTurn;
+            var wanted = snap.SnapsToIncrement ? snap.Grid.SnapTurn(0f, turned) : turned;
 
             if (wanted == appliedTurn)
                 return false;

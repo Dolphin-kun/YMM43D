@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
@@ -38,25 +39,28 @@ namespace YMM43D.Graphics.Models
                     if (!read.IsEmpty)
                         return read;
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
+                    FaultLog.Once($"{package} を読み込めませんでした。", error);
                 }
             }
 
             return null;
         }
 
-        private static IEnumerable<string> Packages(string directory)
+        private static string[] Packages(string directory)
         {
             var at = directory;
 
             for (var depth = 0; depth < 3 && at.Length > 0 && Directory.Exists(at); depth++)
             {
-                foreach (var package in Directory.EnumerateFiles(at, "*.unitypackage"))
-                    yield return package;
+                if (Directory.GetFiles(at, "*.unitypackage") is { Length: > 0 } packages)
+                    return packages;
 
                 at = Path.GetDirectoryName(at) ?? string.Empty;
             }
+
+            return [];
         }
 
         private void Read(string package, IReadOnlyList<string> materials)

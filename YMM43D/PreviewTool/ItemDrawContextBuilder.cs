@@ -92,7 +92,6 @@ namespace YMM43D.PreviewTool
                     World = world * groups.GetTransform(item),
                     Opacity = Math.Clamp((float)ready.Draw.Opacity, 0f, 1f),
                     Blend = ToBlendMode(item.Blend),
-                    IsAlwaysOnTop = item.IsAlwaysOnTop,
                     Time = itemTime,
                     Texture = texture,
                 };

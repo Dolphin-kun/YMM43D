@@ -7,8 +7,6 @@ namespace YMM43D.Graphics.Models
 {
     public sealed class ModelMorphBuffer(ID3D11Device device) : IDisposable
     {
-        public const int Slot = 4;
-
         private readonly ID3D11Device device = device;
 
         private ID3D11Buffer? buffer;
@@ -90,17 +88,17 @@ namespace YMM43D.Graphics.Models
 
             var stride = Marshal.SizeOf<Vector4>();
 
-            offsets = new Vector4[count];
+            offsets = new Vector4[Math.Max(count, 1)];
             touchedFrom = int.MaxValue;
             touchedTo = -1;
 
-            buffer = device.CreateBuffer(new BufferDescription
+            buffer = device.CreateBuffer(offsets, new BufferDescription
             {
                 Usage = ResourceUsage.Default,
                 BindFlags = BindFlags.ShaderResource,
                 MiscFlags = ResourceOptionFlags.BufferStructured,
                 StructureByteStride = stride,
-                ByteWidth = stride * Math.Max(count, 1),
+                ByteWidth = stride * offsets.Length,
             });
 
             View = device.CreateShaderResourceView(buffer);

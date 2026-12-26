@@ -8,8 +8,6 @@ namespace YMM43D.Graphics.Meshes
 {
     public sealed class MeshDistanceField : IDisposable
     {
-        private const string Shader = "MeshDistanceField.hlsl";
-        private const string Profile = "cs_5_0";
         private const int GroupSize = 4;
         private const long PairsPerDispatch = 1L << 30;
         private const float NearReach = 6f;
@@ -39,9 +37,9 @@ namespace YMM43D.Graphics.Meshes
 
             var assembly = typeof(MeshDistanceField).Assembly;
 
-            bound = device.CreateComputeShader(ShaderLibrary.Compile(assembly, Shader, "CSBound", Profile));
-            accumulate = device.CreateComputeShader(ShaderLibrary.Compile(assembly, Shader, "CSAccumulate", Profile));
-            resolve = device.CreateComputeShader(ShaderLibrary.Compile(assembly, Shader, "CSResolve", Profile));
+            bound = device.CreateComputeShader(ShaderLibrary.Load(assembly, "MeshDistanceFieldBound"));
+            accumulate = device.CreateComputeShader(ShaderLibrary.Load(assembly, "MeshDistanceFieldAccumulate"));
+            resolve = device.CreateComputeShader(ShaderLibrary.Load(assembly, "MeshDistanceFieldResolve"));
             constants = D3D11Buffers.CreateConstantBuffer<FieldConstants>(device);
         }
 

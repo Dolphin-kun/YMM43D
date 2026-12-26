@@ -5,9 +5,8 @@ using YMM43D.Commons;
 using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Plugin.Shape;
+using YukkuriMovieMaker.Json;
 using YukkuriMovieMaker.Project;
 
 namespace BeamLight3D
@@ -30,7 +29,7 @@ namespace BeamLight3D
         [AnimationSlider("F0", "%", 0, 200)]
         public Animation Density { get; } = new(60, 0, 10000);
 
-        [Display(GroupName = Beam, Name = "先の弱まり", Description = "根元から先へ向かって光を弱める度合い")]
+        [Display(GroupName = Beam, Name = "減衰", Description = "根元から先へ向かって光を弱める度合い")]
         [AnimationSlider("F0", "%", 0, 100)]
         public Animation Decay { get; } = new(50, 0, 100);
 
@@ -44,7 +43,7 @@ namespace BeamLight3D
         public Color BeamColor { get => beamColor; set => Set(ref beamColor, value); }
         private Color beamColor = Colors.White;
 
-        [Display(GroupName = Beam, Name = "分割の細かさ", Description = "円錐を何枚の面で作るか")]
+        [Display(GroupName = Beam, Name = "分割数", Description = "円錐を何枚の面で作るか")]
         [TextBoxSlider("F0", "", BeamShape.MinDetail, BeamShape.MaxDetail)]
         [Range(BeamShape.MinDetail, BeamShape.MaxDetail)]
         public int Detail { get; set => Set(ref field, Math.Clamp(value, BeamShape.MinDetail, BeamShape.MaxDetail)); } = 48;
@@ -70,7 +69,7 @@ namespace BeamLight3D
         [ShowPropertyEditorWhen(nameof(IsLightEnabled), true)]
         public Animation Brightness { get; } = new(80, 0, 10000);
 
-        [Display(GroupName = Lamp, Name = "影を落とす", Description = "光をさえぎった物の後ろを暗くします")]
+        [Display(GroupName = Lamp, Name = "影", Description = "光をさえぎった物の後ろを暗くします")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(IsLightEnabled), true)]
         public bool CastsShadow { get; set => Set(ref field, value, nameof(CastsShadow), nameof(IsShadowed)); }
@@ -127,71 +126,31 @@ namespace BeamLight3D
         protected override Shape3DSourceBase Create3DSource(IGraphicsDevicesAndContext devices) => new BeamLight3DSource(devices, this);
 
         protected override IEnumerable<IAnimatable> GetAnimatables()
-            => [Length, Spread, Density, Decay, RotationX, RotationY, RotationZ, Brightness, ShadowStrength, ShadowSoftness, CameraSyncAnimation, .. PivotAnimatables];
+            => [.. base.GetAnimatables(), Length, Spread, Density, Decay, RotationX, RotationY, RotationZ, Brightness, ShadowStrength, ShadowSoftness];
 
-        public override IEnumerable<string> CreateMaskExoFilter(int keyFrameIndex, ExoOutputDescription desc, ShapeMaskExoOutputDescription shapeMaskDesc) => [];
-
-        public override IEnumerable<string> CreateShapeItemExoFilter(int keyFrameIndex, ExoOutputDescription desc) => [];
-
-        protected override void LoadSharedData(SharedDataStore store) => store.Load<SharedData>()?.CopyTo(this);
-
-        protected override void SaveSharedData(SharedDataStore store) => store.Save(new SharedData(this));
-
-        private sealed class SharedData
+        protected override void SaveSharedData(SharedDataStore store)
         {
-            public Animation Length { get; } = new(500, 1, 1000000);
-            public Animation Spread { get; } = new(12, SceneLight.MinSpread, SceneLight.MaxSpread);
-            public Animation Density { get; } = new(60, 0, 10000);
-            public Animation Decay { get; } = new(50, 0, 100);
-            public Animation RotationX { get; } = new(0, -100000, 100000);
-            public Animation RotationY { get; } = new(0, -100000, 100000);
-            public Animation RotationZ { get; } = new(0, -100000, 100000);
-            public Animation Brightness { get; } = new(80, 0, 10000);
-            public Animation ShadowStrength { get; } = new(80, 0, 100);
-            public Animation ShadowSoftness { get; } = new(20, 0, 100);
-            public int EdgeBlur { get; set; }
-            public int Detail { get; set; }
-            public Color BeamColor { get; set; }
-            public bool IsLightEnabled { get; set; }
-            public bool CastsShadow { get; set; }
+            base.SaveSharedData(store);
+            store.Save(Json.GetClone(this)!);
+        }
 
-            public SharedData(BeamLight3DParameter parameter)
-            {
-                Length.CopyFrom(parameter.Length);
-                Spread.CopyFrom(parameter.Spread);
-                Density.CopyFrom(parameter.Density);
-                Decay.CopyFrom(parameter.Decay);
-                RotationX.CopyFrom(parameter.RotationX);
-                RotationY.CopyFrom(parameter.RotationY);
-                RotationZ.CopyFrom(parameter.RotationZ);
-                Brightness.CopyFrom(parameter.Brightness);
-                ShadowStrength.CopyFrom(parameter.ShadowStrength);
-                ShadowSoftness.CopyFrom(parameter.ShadowSoftness);
-                EdgeBlur = parameter.EdgeBlur;
-                Detail = parameter.Detail;
-                BeamColor = parameter.BeamColor;
-                IsLightEnabled = parameter.IsLightEnabled;
-                CastsShadow = parameter.CastsShadow;
-            }
+        protected override void LoadSharedData(SharedDataStore store)
+        {
+            if (store.Load<BeamLight3DParameter>() is { } saved)
+                CopyFrom(saved);
 
-            public void CopyTo(BeamLight3DParameter parameter)
-            {
-                parameter.Length.CopyFrom(Length);
-                parameter.Spread.CopyFrom(Spread);
-                parameter.Density.CopyFrom(Density);
-                parameter.Decay.CopyFrom(Decay);
-                parameter.RotationX.CopyFrom(RotationX);
-                parameter.RotationY.CopyFrom(RotationY);
-                parameter.RotationZ.CopyFrom(RotationZ);
-                parameter.Brightness.CopyFrom(Brightness);
-                parameter.ShadowStrength.CopyFrom(ShadowStrength);
-                parameter.ShadowSoftness.CopyFrom(ShadowSoftness);
-                parameter.EdgeBlur = EdgeBlur;
-                parameter.Detail = Detail;
-                parameter.BeamColor = BeamColor;
-                parameter.IsLightEnabled = IsLightEnabled;
-                parameter.CastsShadow = CastsShadow;
-            }
+            base.LoadSharedData(store);
+        }
+
+        private void CopyFrom(BeamLight3DParameter saved)
+        {
+            CopyAnimationsFrom(saved);
+
+            EdgeBlur = saved.EdgeBlur;
+            Detail = saved.Detail;
+            BeamColor = saved.BeamColor;
+            IsLightEnabled = saved.IsLightEnabled;
+            CastsShadow = saved.CastsShadow;
         }
     }
 }

@@ -2,12 +2,29 @@ using System.Diagnostics;
 using System.IO;
 using System.Numerics;
 using System.Text;
+using YMM43D.Commons;
 
 namespace YMM43D.Graphics.Models
 {
     public static class PmxModelLoader
     {
         public const float Scale = 0.08f;
+
+        private const float SunLevel = 154f / 255f;
+        private const float LongestTail = 0.2f;
+        private const float SpringStiffness = 0.4f;
+        private const float SpringWeight = 0.25f;
+        private const float JointGive = MathF.PI / 180f;
+
+        private static readonly Vector3[] SharedShades =
+        [
+            new Vector3(205f, 205f, 205f) / 255f,
+            new Vector3(245f, 225f, 225f) / 255f,
+            new Vector3(154f, 154f, 154f) / 255f,
+            new Vector3(248f, 239f, 235f) / 255f,
+            new Vector3(255f, 231f, 221f) / 255f,
+            new Vector3(195f, 172f, 3f) / 255f,
+        ];
 
         public static ModelData Load(string path)
         {
@@ -32,7 +49,15 @@ namespace YMM43D.Graphics.Models
 
             private readonly List<string> texturePaths = [];
             private readonly Dictionary<int, int> images = [];
+            private readonly Dictionary<int, Toon> toons = [];
             private readonly List<Vector3> bonePlaces = [];
+
+            private readonly record struct Toon(Vector3 Shade, float ShadeEdge, float LitEdge);
+
+            private readonly record struct Body(int Bone, int Group, int Hits, float Thickness, Vector3[] Touches, bool Moves, bool IsBall, ModelSpringCollider? Shape)
+            {
+                public bool Sees(Body other) => (Hits >> other.Group & 1) != 0;
+            }
 
             public ModelData Read()
             {
@@ -52,7 +77,7 @@ namespace YMM43D.Graphics.Models
                 {
                     ReadPhysics();
                 }
-                catch (Exception error) when (error is InvalidDataException or ArgumentException)
+                catch (Exception error) when (error is InvalidDataException or ArgumentException or IndexOutOfRangeException)
                 {
                     Trace.TraceWarning($"[YMM43D] pmx の剛体を読めなかったので、揺れものなしで読み込みます。{error.Message}");
                 }
@@ -200,41 +225,45 @@ namespace YMM43D.Graphics.Models
 
                     Text();
 
-                    var diffuse = new Vector4(Single(), Single(), Single(), Single());
-
-                    at += 12;
-
+                    var diffuse = Raw();
+                    var alpha = Single();
+                    var gloss = Raw();
                     var shine = Single();
-
-                    at += 12;
+                    var ambient = Raw();
 
                     at += 1;
                     at += 20;
 
                     var texture = Index(textureSize);
-
-                    Index(textureSize);
-
-                    at += 1;
-
-                    if (data[at++] == 1)
-                        at += 1;
-                    else
-                        Index(textureSize);
+                    var sphere = Index(textureSize);
+                    var mode = data[at++];
+                    var isShared = data[at++] == 1;
+                    var toon = isShared ? SharedToon(data[at++]) : ToonOf(Index(textureSize));
 
                     Text();
 
                     var span = Integer();
+                    var isClear = alpha < 0.99f;
 
                     builder.BeginPart(
-                        diffuse,
+                        new Vector4(Vector3.Min(diffuse * SunLevel + ambient, Vector3.One), alpha),
                         ImageOf(texture),
                         $"#{i}",
                         name.Length > 0 ? name : ModelData.NoMaterial,
-                        diffuse.W < 0.99f ? ModelBlend.Blend : ModelBlend.Mask,
-                        0.5f,
+                        isClear ? ModelBlend.Blend : ModelBlend.Opaque,
+                        isClear ? 0f : 0.5f,
                         false,
-                        ModelSurface.Default with { Roughness = shine > 0f ? Math.Clamp(1f - shine / 100f, 0.05f, 1f) : 1f });
+                        new ModelSurface
+                        {
+                            Roughness = shine > 0f ? Math.Clamp(1f - shine / 100f, 0.05f, 1f) : 1f,
+                            Specular = MathF.Max(gloss.X, MathF.Max(gloss.Y, gloss.Z)),
+                            Shade = toon.Shade,
+                            ShadeEdge = toon.ShadeEdge,
+                            LitEdge = toon.LitEdge,
+                            IsCel = true,
+                            SphereImage = mode is 1 or 2 ? ImageOf(sphere) : -1,
+                            SphereAdds = mode == 2,
+                        });
 
                     for (var k = start; k + 2 < start + span && k + 2 < indices.Length; k += 3)
                         builder.AddTriangle((uint)indices[k], (uint)indices[k + 2], (uint)indices[k + 1]);
@@ -243,32 +272,75 @@ namespace YMM43D.Graphics.Models
                 }
             }
 
+            private static Toon SharedToon(int number) => new(number < SharedShades.Length ? SharedShades[number] : Vector3.One, -0.1f, 0.1f);
+
+            private Toon ToonOf(int texture)
+            {
+                if (toons.TryGetValue(texture, out var known))
+                    return known;
+
+                return toons[texture] = Decode(texture) is { } image ? ToonOf(image) : new Toon(Vector3.One, 0f, 1f);
+            }
+
+            private static Toon ToonOf(ModelImage image)
+            {
+                var light = RowOf(0);
+                var shade = RowOf(image.Height - 1);
+                var depth = Vector3.Distance(light, shade);
+                var shades = Enumerable.Range(0, image.Height).Select(row => Vector3.Distance(light, RowOf(row))).ToArray();
+                var litEdge = FacingOf(Array.FindIndex(shades, far => far >= depth * 0.1f));
+                var shadeEdge = FacingOf(Array.FindIndex(shades, far => far >= depth * 0.9f));
+
+                return new Toon(shade, MathF.Min(shadeEdge, litEdge - ModelSurface.LeastRamp), litEdge);
+
+                Vector3 RowOf(int row)
+                {
+                    var pixel = image.Pixels.AsSpan(row * image.Width * 4, 4);
+
+                    return pixel[3] > 0 ? new Vector3(pixel[2], pixel[1], pixel[0]) / pixel[3] : Vector3.One;
+                }
+
+                float FacingOf(int row) => 1f - (row + 0.5f) / image.Height * 2f;
+            }
+
             private int ImageOf(int texture)
             {
-                if (texture < 0 || texture >= texturePaths.Count)
-                    return -1;
-
                 if (images.TryGetValue(texture, out var known))
                     return known;
 
-                var name = texturePaths[texture].Replace('\\', Path.DirectorySeparatorChar);
-                var index = -1;
+                return images[texture] = PathOf(texture) is { } path ? builder.AddImage(texturePaths[texture], () => ModelImageDecoder.DecodeFile(path)) : -1;
+            }
+
+            private string? PathOf(int texture)
+            {
+                if (texture < 0 || texture >= texturePaths.Count)
+                    return null;
+
+                var path = Path.Combine(directory, texturePaths[texture].Replace('\\', Path.DirectorySeparatorChar));
+
+                if (File.Exists(path))
+                    return path;
+
+                Trace.TraceWarning($"[YMM43D] pmx の画像 {texturePaths[texture]} が見つかりません。");
+
+                return null;
+            }
+
+            private ModelImage? Decode(int texture)
+            {
+                if (PathOf(texture) is not { } path)
+                    return null;
 
                 try
                 {
-                    var path = Path.GetFullPath(Path.Combine(directory, name));
-
-                    if (File.Exists(path))
-                        index = builder.AddImage(ModelImageDecoder.DecodeFile(path));
-                    else
-                        Trace.TraceWarning($"[YMM43D] pmx の画像 {name} が見つかりません。");
+                    return ModelImageDecoder.DecodeFile(path);
                 }
                 catch (Exception error)
                 {
-                    Trace.TraceWarning($"[YMM43D] pmx の画像 {name} を読み込めませんでした。{error.Message}");
-                }
+                    FaultLog.Once($"pmx の画像 {texturePaths[texture]} を読み込めませんでした。", error);
 
-                return images[texture] = index;
+                    return null;
+                }
             }
 
             private void ReadBones()
@@ -276,6 +348,8 @@ namespace YMM43D.Graphics.Models
                 var count = Integer();
                 var parents = new int[Math.Max(count, 0)];
                 var layers = new int[parents.Length];
+                var tips = new int[parents.Length];
+                var tails = new Vector3[parents.Length];
 
                 for (var i = 0; i < count; i++)
                 {
@@ -287,13 +361,16 @@ namespace YMM43D.Graphics.Models
                     var parent = Index(boneSize);
                     var layer = Integer();
                     var flags = (ushort)(data[at] | (data[at + 1] << 8));
+                    Vector3? turnAxis = null;
+                    Matrix4x4? axes = null;
 
                     at += 2;
+                    tips[i] = -1;
 
                     if ((flags & 0x0001) != 0)
-                        Index(boneSize);
+                        tips[i] = Index(boneSize);
                     else
-                        at += 12;
+                        tails[i] = Place();
 
                     if ((flags & 0x0300) != 0)
                     {
@@ -307,10 +384,10 @@ namespace YMM43D.Graphics.Models
                     }
 
                     if ((flags & 0x0400) != 0)
-                        at += 12;
+                        turnAxis = Direction(Place());
 
                     if ((flags & 0x0800) != 0)
-                        at += 24;
+                        axes = Axes(Place(), Place());
 
                     if ((flags & 0x2000) != 0)
                         at += 4;
@@ -322,18 +399,28 @@ namespace YMM43D.Graphics.Models
                     parents[i] = parent >= 0 && parent < count && parent != i ? parent : -1;
                     layers[i] = layer;
 
-                    builder.Bones.Add(new ModelBone(name, parents[i], Matrix4x4.Identity, Matrix4x4.Identity));
+                    builder.Bones.Add(new ModelBone(name, parents[i], Matrix4x4.Identity, Matrix4x4.Identity)
+                    {
+                        TurnAxis = turnAxis,
+                        Axes = axes,
+                        IsHidden = (flags & 0x0008) == 0,
+                        CanMove = (flags & 0x0004) != 0,
+                    });
                 }
+
+                var longest = count > 0 ? (bonePlaces.Max(place => place.Y) - bonePlaces.Min(place => place.Y)) * LongestTail : 0f;
 
                 for (var i = 0; i < count; i++)
                 {
                     var parent = parents[i];
                     var local = parent >= 0 ? bonePlaces[i] - bonePlaces[parent] : bonePlaces[i];
+                    var tail = tips[i] >= 0 && tips[i] < count ? bonePlaces[tips[i]] - bonePlaces[i] : tails[i];
 
                     builder.Bones[i] = builder.Bones[i] with
                     {
                         Local = Matrix4x4.CreateTranslation(local),
                         InverseBind = Matrix4x4.CreateTranslation(-bonePlaces[i]),
+                        ShownTail = tail.Length() is > 0f and var length && length <= longest ? tail : null,
                     };
                 }
 
@@ -343,6 +430,18 @@ namespace YMM43D.Graphics.Models
                 {
                     builder.BoneOrder.Add(index);
                 }
+            }
+
+            private static Vector3? Direction(Vector3 value) => value.LengthSquared() > 1e-8f ? Vector3.Normalize(value) : null;
+
+            private static Matrix4x4? Axes(Vector3 along, Vector3 front)
+            {
+                if (Direction(along) is not { } x || Direction(Vector3.Cross(x, front)) is not { } y)
+                    return null;
+
+                var z = Vector3.Cross(x, y);
+
+                return new Matrix4x4(x.X, x.Y, x.Z, 0f, y.X, y.Y, y.Z, 0f, z.X, z.Y, z.Z, 0f, 0f, 0f, 0f, 1f);
             }
 
             private void ReadIk(int bone, int bones)
@@ -382,8 +481,7 @@ namespace YMM43D.Graphics.Models
 
                     Text();
 
-                    at += 1;
-
+                    var panel = data[at++];
                     var kind = data[at++];
                     var offsets = Integer();
                     var deltas = kind == 1 ? new List<ModelMorphDelta>(Math.Max(offsets, 0)) : null;
@@ -441,6 +539,9 @@ namespace YMM43D.Graphics.Models
                     if (deltas is not { Count: > 0 } || name.Length == 0)
                         continue;
 
+                    if (panel is 1 or 2 or 3)
+                        builder.FaceMorphs.Add(builder.Morphs.Count);
+
                     builder.Morphs.Add(new ModelMorph(name, [.. deltas]));
                     builder.Expressions.Add(new ModelExpression(name, string.Empty, [new ModelExpressionBind(builder.Morphs.Count - 1, 1f)]));
                 }
@@ -451,9 +552,26 @@ namespace YMM43D.Graphics.Models
                 if (at + 4 > data.Length)
                     return;
 
-                var frames = Integer();
+                SkipFrames();
 
-                for (var i = 0; i < frames; i++)
+                if (at + 4 > data.Length)
+                    return;
+
+                var bodies = new Body[Math.Max(Integer(), 0)];
+
+                for (var i = 0; i < bodies.Length; i++)
+                    bodies[i] = ReadBody();
+
+                builder.Colliders.AddRange(bodies.Where(body => !body.Moves).Select(body => body.Shape).OfType<ModelSpringCollider>());
+
+                AddSprings(bodies, ReadLimits(bodies));
+            }
+
+            private void SkipFrames()
+            {
+                var count = Integer();
+
+                for (var i = 0; i < count; i++)
                 {
                     Text();
                     Text();
@@ -469,50 +587,199 @@ namespace YMM43D.Graphics.Models
                         Index(kind == 0 ? boneSize : morphSize);
                     }
                 }
+            }
 
-                if (at + 4 > data.Length)
-                    return;
+            private Body ReadBody()
+            {
+                Text();
+                Text();
 
-                var count = Integer();
-                var moving = new HashSet<int>();
-                var colliders = new List<ModelSpringCollider>();
+                var bone = Index(boneSize);
+                var group = data[at++];
+                var hits = Short();
+                var shape = data[at++];
+                var size = Raw();
+                var position = Place();
+                var rotation = Raw();
+
+                at += 20;
+
+                var moves = data[at++] != 0;
+
+                if (bone < 0 || bone >= bonePlaces.Count)
+                    return new Body(-1, group, hits, 0f, [], false, false, null);
+
+                var thickness = shape == 1 ? MathF.Min(size.X, MathF.Min(size.Y, size.Z)) : size.X;
+
+                return new Body(bone, group, hits, thickness, Touches(shape, size, position - bonePlaces[bone], rotation), moves, shape == 0, moves && shape != 0 ? null : Collider(bone, shape, size, position, rotation));
+            }
+
+            private Dictionary<int, ModelSpringLimit> ReadLimits(Body[] bodies)
+            {
+                var limits = new Dictionary<int, ModelSpringLimit>();
+                var count = at + 4 <= data.Length ? Integer() : 0;
 
                 for (var i = 0; i < count; i++)
                 {
                     Text();
                     Text();
 
-                    var bone = Index(boneSize);
+                    at += 1;
 
-                    at += 3;
+                    var above = Index(bodySize);
+                    var below = Index(bodySize);
 
-                    var shape = data[at++];
-                    var size = Raw();
-                    var position = Place();
+                    at += 12;
+
                     var rotation = Raw();
 
-                    at += 20;
+                    at += 24;
 
-                    var mode = data[at++];
+                    var least = Raw();
+                    var most = Raw();
 
-                    if (bone < 0 || bone >= bonePlaces.Count)
+                    at += 24;
+
+                    if (above < 0 || above >= bodies.Length || below < 0 || below >= bodies.Length || !bodies[below].Moves)
                         continue;
 
-                    if (mode != 0)
-                        moving.Add(bone);
-                    else if (Collider(bone, shape, size, position, rotation) is { } collider)
-                        colliders.Add(collider);
+                    if (IsUnder(bodies[below].Bone, bodies[above].Bone))
+                        limits.TryAdd(bodies[below].Bone, Limit(rotation, least, most));
                 }
 
-                builder.Colliders.AddRange(colliders);
+                return limits;
+            }
 
-                ModelBone[] bones = [.. builder.Bones];
-
-                foreach (var root in moving.Where(bone => bones[bone].Parent < 0 || !moving.Contains(bones[bone].Parent)).Order())
+            private bool IsUnder(int bone, int above)
+            {
+                for (var steps = 0; bone >= 0 && steps < builder.Bones.Count; steps++)
                 {
-                    if (ModelSpring.From(bones, root, colliders: [.. colliders]) is { } spring)
-                        builder.Springs.Add(spring);
+                    bone = builder.Bones[bone].Parent;
+
+                    if (bone == above)
+                        return bone >= 0;
                 }
+
+                return false;
+            }
+
+            private static ModelSpringLimit Limit(Vector3 rotation, Vector3 least, Vector3 most)
+            {
+                var turn = Matrix4x4.CreateFromYawPitchRoll(rotation.Y, rotation.X, rotation.Z);
+                var give = new Vector3(JointGive);
+                var half = new Vector3(MathF.PI);
+                var free = Vector3.GreaterThan(least, most);
+
+                least = Vector3.ConditionalSelect(free, -half, least - give);
+                most = Vector3.ConditionalSelect(free, half, most + give);
+
+                return new ModelSpringLimit(Axis(turn.X), Axis(turn.Y), Axis(turn.Z), least, most);
+
+                static Vector3 Axis(Vector4 row) => new(row.X, row.Y, -row.Z);
+            }
+
+            private void AddSprings(Body[] bodies, Dictionary<int, ModelSpringLimit> limits)
+            {
+                var bones = builder.Bones;
+                var globals = ModelPose.Compute(bones).Globals;
+                var hits = new Dictionary<(int, int, int), ModelSpringCollider[]>();
+                var moving = bodies.Where(body => body.Moves).DistinctBy(body => body.Bone).ToDictionary(body => body.Bone);
+                var below = moving.Keys.Order().ToLookup(bone => bones[bone].Parent);
+                var tops = moving.Keys.Where(bone => !moving.ContainsKey(bones[bone].Parent)).Order().ToArray();
+                var balls = bodies.Where(body => body is { Moves: true, IsBall: true }).Select(body => TopOf(body.Bone)).ToHashSet();
+
+                foreach (var bone in tops.OrderByDescending(balls.Contains).SelectMany(Chain))
+                {
+                    if (ModelSpring.Reach(bones, bone, Scale) is not { } reach)
+                        continue;
+
+                    var body = moving[bone];
+
+                    var top = TopOf(bone);
+
+                    if (!hits.TryGetValue((body.Group, body.Hits, top), out var met))
+                        hits[(body.Group, body.Hits, top)] = met = [.. bodies.Where(other => Meets(body, top, other)).Select(other => other.Shape).OfType<ModelSpringCollider>()];
+
+                    var joint = new ModelSpringJoint(bone, reach.Axis, reach.Length, SpringStiffness, ModelSpring.DefaultDrag, default, body.Thickness)
+                    {
+                        Hang = SpringWeight * -Vector3.UnitY,
+                        Limit = limits.GetValueOrDefault(bone),
+                        Touches = body.Touches,
+                    };
+
+                    builder.Springs.Add(ModelSpring.Allowing(new ModelSpring([joint]) { Colliders = met }, globals));
+                }
+
+                int TopOf(int bone)
+                {
+                    while (moving.ContainsKey(bones[bone].Parent))
+                        bone = bones[bone].Parent;
+
+                    return bone;
+                }
+
+                bool Meets(Body body, int top, Body other)
+                {
+                    if (!body.Sees(other))
+                        return false;
+
+                    return other.Moves ? !balls.Contains(top) && Covers(top, other) : other.Sees(body);
+                }
+
+                bool Covers(int top, Body other)
+                {
+                    var under = bones[top].Parent;
+                    var above = bones[TopOf(other.Bone)].Parent;
+
+                    return above == under || IsUnder(above, under);
+                }
+
+                IEnumerable<int> Chain(int top)
+                {
+                    var waiting = new Queue<int>([top]);
+
+                    while (waiting.TryDequeue(out var bone))
+                    {
+                        foreach (var child in below[bone])
+                            waiting.Enqueue(child);
+
+                        yield return bone;
+                    }
+                }
+            }
+
+            private static Vector3[] Touches(byte shape, Vector3 size, Vector3 offset, Vector3 rotation)
+            {
+                var turn = Matrix4x4.CreateFromYawPitchRoll(rotation.Y, rotation.X, rotation.Z);
+                var x = Side(turn.X, size.X);
+                var y = Side(turn.Y, size.Y);
+                var z = Side(turn.Z, size.Z);
+
+                switch (shape)
+                {
+                    case 1:
+                        {
+                            var least = MathF.Min(size.X, MathF.Min(size.Y, size.Z));
+                            var face = new[] { x, y, z }.OrderByDescending(side => side.LengthSquared()).Take(2).Select(side => Inner(side, least));
+                            var sides = face.OrderByDescending(side => MathF.Abs(Vector3.Dot(side, offset))).ToArray();
+                            var across = sides[1];
+                            var end = Farther(offset, sides[0]);
+
+                            return [end, end - across, end + across];
+                        }
+
+                    case 2:
+                        return [Farther(offset, y / 2f)];
+
+                    default:
+                        return [offset];
+                }
+
+                static Vector3 Side(Vector4 row, float reach) => new Vector3(row.X, row.Y, -row.Z) * reach;
+
+                static Vector3 Inner(Vector3 side, float edge) => side * MathF.Max(1f - edge / MathF.Max(side.Length(), 1e-6f), 0f);
+
+                static Vector3 Farther(Vector3 offset, Vector3 half) => Vector3.Dot(offset, half) < 0f ? offset - half : offset + half;
             }
 
             private ModelSpringCollider? Collider(int bone, byte shape, Vector3 size, Vector3 position, Vector3 rotation)

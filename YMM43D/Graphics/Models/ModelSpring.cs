@@ -6,34 +6,37 @@ namespace YMM43D.Graphics.Models
     {
         public ModelSpringCollider[] Colliders { get; init; } = [];
 
+        internal (float Slack, bool IsBeside)[] Rests { get; private init; } = [];
+
         public const float DefaultStiffness = 1f;
         public const float DefaultDrag = 0.4f;
         public const float DefaultHitRadius = 0.02f;
 
+        private const float DefaultLength = 0.07f;
+
         public static ModelSpring? From(
-            ModelBone[] bones,
+            IReadOnlyList<ModelBone> bones,
             int root,
             float stiffness = DefaultStiffness,
             float drag = DefaultDrag,
             Vector3 gravity = default,
             float hitRadius = 0f,
-            ModelSpringCollider[]? colliders = null)
+            ModelSpringCollider[]? colliders = null,
+            float unit = 1f,
+            IReadOnlySet<int>? except = null)
         {
             var joints = new List<ModelSpringJoint>();
-            var waiting = new Queue<int>();
+            var waiting = new Queue<int>([root]);
+            var seen = new HashSet<int> { root };
 
-            waiting.Enqueue(root);
-
-            while (waiting.Count > 0 && joints.Count < bones.Length)
+            while (waiting.TryDequeue(out var bone))
             {
-                var bone = waiting.Dequeue();
+                if (except?.Contains(bone) != true && Reach(bones, bone, unit) is { } reach)
+                    joints.Add(new ModelSpringJoint(bone, reach.Axis, reach.Length, stiffness, drag, gravity, hitRadius / unit));
 
-                if (Reach(bones, bone) is { } reach)
-                    joints.Add(new ModelSpringJoint(bone, reach.Axis, reach.Length, stiffness, drag, gravity, hitRadius));
-
-                for (var i = 0; i < bones.Length; i++)
+                for (var i = 0; i < bones.Count; i++)
                 {
-                    if (bones[i].Parent == bone)
+                    if (bones[i].Parent == bone && seen.Add(i))
                         waiting.Enqueue(i);
                 }
             }
@@ -44,66 +47,42 @@ namespace YMM43D.Graphics.Models
             return Allowing(new ModelSpring([.. joints]) { Colliders = colliders ?? [] }, bones);
         }
 
-        public static ModelSpring Allowing(ModelSpring spring, ModelBone[] bones)
+        public static ModelSpring Allowing(ModelSpring spring, IReadOnlyList<ModelBone> bones)
+            => spring.Colliders.Length > 0 ? Allowing(spring, ModelPose.Compute(bones).Globals) : spring;
+
+        internal static ModelSpring Allowing(ModelSpring spring, Matrix4x4[] globals)
         {
-            if (spring.Colliders.Length == 0)
-                return spring;
+            var rests = new (float, bool)[spring.Joints.Sum(joint => joint.TouchCount) * spring.Colliders.Length];
+            var at = 0;
 
-            var globals = ModelPose.Compute(bones).Globals;
-            var joints = new ModelSpringJoint[spring.Joints.Length];
-
-            for (var i = 0; i < joints.Length; i++)
+            foreach (var joint in spring.Joints)
             {
-                var joint = spring.Joints[i];
-
-                if (joint.Bone < 0 || joint.Bone >= globals.Length)
-                {
-                    joints[i] = joint;
-
-                    continue;
-                }
-
-                var place = globals[joint.Bone];
-                var tip = place.Translation + Vector3.TransformNormal(joint.Axis * joint.Length, place);
-                var slack = 0f;
+                var place = joint.Bone >= 0 && joint.Bone < globals.Length ? globals[joint.Bone] : Matrix4x4.Identity;
 
                 foreach (var collider in spring.Colliders)
                 {
-                    if (collider.Bone < 0 || collider.Bone >= globals.Length || collider.Radius <= 0f)
-                        continue;
+                    for (var i = 0; i < joint.TouchCount; i++, at++)
+                    {
+                        if (collider.Bone < 0 || collider.Bone >= globals.Length)
+                            continue;
 
-                    var hit = globals[collider.Bone];
-                    var centre = Vector3.Transform(collider.Offset, hit);
+                        var point = Vector3.Transform(joint.Touch(i), place);
+                        var span = Vector3.Distance(collider.Nearest(globals[collider.Bone], point), point);
+                        var keep = collider.Radius + joint.HitRadius;
 
-                    var near = collider.IsCapsule
-                        ? Nearest(centre, Vector3.Transform(collider.Tail, hit), tip)
-                        : centre;
-
-                    slack = MathF.Max(slack, collider.Radius + joint.HitRadius - Vector3.Distance(tip, near));
+                        rests[at] = (MathF.Max(keep - span, 0f), span < keep + collider.Radius);
+                    }
                 }
-
-                joints[i] = joint with { Slack = slack };
             }
 
-            return spring with { Joints = joints };
+            return spring with { Rests = rests };
         }
 
-        internal static Vector3 Nearest(in Vector3 from, in Vector3 to, in Vector3 point)
-        {
-            var span = to - from;
-            var length = span.LengthSquared();
-
-            if (length < 1e-12f)
-                return from;
-
-            return from + span * Math.Clamp(Vector3.Dot(point - from, span) / length, 0f, 1f);
-        }
-
-        public static (Vector3 Axis, float Length)? Reach(ModelBone[] bones, int bone)
+        public static (Vector3 Axis, float Length)? Reach(IReadOnlyList<ModelBone> bones, int bone, float unit = 1f)
         {
             var child = -1;
 
-            for (var i = 0; i < bones.Length; i++)
+            for (var i = 0; i < bones.Count; i++)
             {
                 if (bones[i].Parent != bone)
                     continue;
@@ -112,13 +91,14 @@ namespace YMM43D.Graphics.Models
                 break;
             }
 
-            var offset = child >= 0 ? bones[child].Local.Translation : bones[bone].Local.Translation;
+            var tail = child >= 0 ? bones[child].Local.Translation : bones[bone].Tail;
+            var offset = tail ?? bones[bone].Local.Translation;
             var length = offset.Length();
 
             if (length < 1e-6f)
                 return null;
 
-            return (offset / length, child >= 0 ? length : 0.07f);
+            return (offset / length, tail is null ? DefaultLength / unit : length);
         }
     }
 }

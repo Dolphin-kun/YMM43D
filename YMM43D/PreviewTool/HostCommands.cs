@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using YMM43D.Commons;
 using YukkuriMovieMaker.Settings;
 
 namespace YMM43D.PreviewTool
@@ -36,8 +37,10 @@ namespace YMM43D.PreviewTool
             {
                 return CommandSettings.Default?.GetCommand(type);
             }
-            catch
+            catch (Exception error)
             {
+                FaultLog.Once("YMM4 のショートカットキーを読めませんでした。", error);
+
                 return null;
             }
         }

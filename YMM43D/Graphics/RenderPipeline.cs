@@ -57,8 +57,8 @@ namespace YMM43D.Graphics
             }
 
             context.UpdateSubresource(in extra, extraBuffer);
-            context.VSSetConstantBuffer(1, extraBuffer);
-            context.PSSetConstantBuffer(1, extraBuffer);
+            context.VSSetConstantBuffer(ShaderSlots.OwnConstants, extraBuffer);
+            context.PSSetConstantBuffer(ShaderSlots.OwnConstants, extraBuffer);
 
             Draw(context, constants, settings, mesh);
         }
@@ -76,12 +76,12 @@ namespace YMM43D.Graphics
 
             context.OMSetDepthStencilState(DepthStateFor(settings));
 
-            context.RSSetState(settings.LiftsLines ? states.LiftedLines : states.Rasterizer(settings.Culling));
+            context.RSSetState(states.Rasterizer(settings.Culling));
 
             context.VSSetShader(Material.VertexShader);
             context.PSSetShader(settings.DepthOnly ? Material.DepthShader : Material.PixelShader);
-            context.VSSetConstantBuffer(0, constantBuffer);
-            context.PSSetConstantBuffer(0, constantBuffer);
+            context.VSSetConstantBuffer(ShaderSlots.SceneConstants, constantBuffer);
+            context.PSSetConstantBuffer(ShaderSlots.SceneConstants, constantBuffer);
 
             context.IASetInputLayout(inputLayout);
             context.IASetVertexBuffer(0, mesh.VertexBuffer, mesh.VertexStride, 0);
@@ -89,20 +89,20 @@ namespace YMM43D.Graphics
 
             if (settings.Texture is not null)
             {
-                context.PSSetShaderResource(0, settings.Texture);
-                context.PSSetSampler(0, settings.Sampler ?? states.LinearSampler);
+                context.PSSetShaderResource(ShaderSlots.Texture, settings.Texture);
+                context.PSSetSampler(ShaderSlots.TextureSampler, settings.Sampler ?? states.LinearSampler);
             }
 
             BindSurface(context, settings);
 
             if (settings.Bones is not null)
-                context.VSSetShaderResource(Models.ModelBoneBuffer.Slot, settings.Bones);
+                context.VSSetShaderResource(ShaderSlots.Bones, settings.Bones);
 
             if (settings.Morphs is not null)
-                context.VSSetShaderResource(Models.ModelMorphBuffer.Slot, settings.Morphs);
+                context.VSSetShaderResource(ShaderSlots.Morphs, settings.Morphs);
 
             if (copies > 0)
-                context.VSSetShaderResource(InstanceSlot, settings.Instances!);
+                context.VSSetShaderResource(ShaderSlots.Instances, settings.Instances!);
 
             if (mesh.IndexBuffer is not null)
             {
@@ -123,7 +123,7 @@ namespace YMM43D.Graphics
             }
 
             if (copies > 0)
-                context.VSSetShaderResource(InstanceSlot, null!);
+                context.VSSetShaderResource(ShaderSlots.Instances, null!);
 
             ResetState(context, settings);
         }
@@ -138,7 +138,7 @@ namespace YMM43D.Graphics
                 instancing = used;
             }
 
-            context.VSSetConstantBuffer(InstanceConstantSlot, instanceBuffer);
+            context.VSSetConstantBuffer(ShaderSlots.InstanceConstants, instanceBuffer);
         }
 
         private ID3D11DepthStencilState DepthStateFor(in DrawSettings settings)
@@ -149,57 +149,64 @@ namespace YMM43D.Graphics
             if (settings.IgnoreDepth)
                 return states.DepthDisabled;
 
+            if (settings.MatchesDepth)
+                return states.DepthEqual;
+
             return settings.SkipDepthWrite ? states.DepthTestOnly : states.DepthDefault;
         }
 
-        private const int BumpSlot = 5;
-        private const int GlowSlot = 6;
-        private const int FeelSlot = 7;
-        private const int ShadeSlot = 8;
-        private const int MirrorSlot = 9;
-        private const int InstanceSlot = 11;
-        private const int InstanceConstantSlot = 3;
-
-        private static void BindSurface(ID3D11DeviceContext context, in DrawSettings settings)
+        private void BindSurface(ID3D11DeviceContext context, in DrawSettings settings)
         {
             if (settings.Bump is not null)
-                context.PSSetShaderResource(BumpSlot, settings.Bump);
+                context.PSSetShaderResource(ShaderSlots.Bump, settings.Bump);
 
             if (settings.Glow is not null)
-                context.PSSetShaderResource(GlowSlot, settings.Glow);
+                context.PSSetShaderResource(ShaderSlots.Glow, settings.Glow);
 
             if (settings.Feel is not null)
-                context.PSSetShaderResource(FeelSlot, settings.Feel);
+                context.PSSetShaderResource(ShaderSlots.Feel, settings.Feel);
 
             if (settings.Shade is not null)
-                context.PSSetShaderResource(ShadeSlot, settings.Shade);
+                context.PSSetShaderResource(ShaderSlots.Shade, settings.Shade);
 
             if (settings.Mirror is not null)
-                context.PSSetShaderResource(MirrorSlot, settings.Mirror);
+                context.PSSetShaderResource(ShaderSlots.Mirror, settings.Mirror);
+
+            if (settings.Sphere is not null)
+            {
+                context.PSSetShaderResource(ShaderSlots.Sphere, settings.Sphere);
+                context.PSSetSampler(ShaderSlots.SphereSampler, states.LinearSampler);
+            }
         }
 
         private static void ResetState(ID3D11DeviceContext context, in DrawSettings settings)
         {
             if (settings.Texture is not null)
-                context.PSSetShaderResource(0, null!);
+                context.PSSetShaderResource(ShaderSlots.Texture, null!);
 
             if (settings.Bump is not null)
-                context.PSSetShaderResource(BumpSlot, null!);
+                context.PSSetShaderResource(ShaderSlots.Bump, null!);
 
             if (settings.Glow is not null)
-                context.PSSetShaderResource(GlowSlot, null!);
+                context.PSSetShaderResource(ShaderSlots.Glow, null!);
 
             if (settings.Feel is not null)
-                context.PSSetShaderResource(FeelSlot, null!);
+                context.PSSetShaderResource(ShaderSlots.Feel, null!);
 
             if (settings.Shade is not null)
-                context.PSSetShaderResource(ShadeSlot, null!);
+                context.PSSetShaderResource(ShaderSlots.Shade, null!);
 
             if (settings.Mirror is not null)
-                context.PSSetShaderResource(MirrorSlot, null!);
+                context.PSSetShaderResource(ShaderSlots.Mirror, null!);
+
+            if (settings.Sphere is not null)
+                context.PSSetShaderResource(ShaderSlots.Sphere, null!);
 
             if (settings.Bones is not null)
-                context.VSSetShaderResource(Models.ModelBoneBuffer.Slot, null!);
+                context.VSSetShaderResource(ShaderSlots.Bones, null!);
+
+            if (settings.Morphs is not null)
+                context.VSSetShaderResource(ShaderSlots.Morphs, null!);
 
             context.OMSetBlendState(null);
             context.OMSetDepthStencilState(null);

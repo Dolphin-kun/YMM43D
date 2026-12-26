@@ -10,9 +10,6 @@ namespace YMM43D.PreviewTool.Rendering
 {
     internal sealed class TransformGizmoRenderer : IDisposable
     {
-        private static readonly Color4 AxisXColor = new(1f, 0.25f, 0.3f, 1f);
-        private static readonly Color4 AxisYColor = new(0.4f, 0.9f, 0.3f, 1f);
-        private static readonly Color4 AxisZColor = new(0.3f, 0.55f, 1f, 1f);
         private static readonly Color4 CenterColor = new(0.9f, 0.9f, 0.9f, 1f);
 
         private const float IdleOpacity = 0.4f;
@@ -136,21 +133,21 @@ namespace YMM43D.PreviewTool.Rendering
 
             public (GizmoHandle Handle, IMesh Mesh)[] Parts { get; } =
                 [
-                    (GizmoHandle.MoveX, new LineMesh(device, BuildArrow(Vector3.UnitX), AxisXColor)),
-                    (GizmoHandle.MoveY, new LineMesh(device, BuildArrow(Vector3.UnitY), AxisYColor)),
-                    (GizmoHandle.MoveZ, new LineMesh(device, BuildArrow(Vector3.UnitZ), AxisZColor)),
-                    (GizmoHandle.PlaneYZ, new LineMesh(device, BuildPlane(GizmoHandle.PlaneYZ), AxisXColor)),
-                    (GizmoHandle.PlaneZX, new LineMesh(device, BuildPlane(GizmoHandle.PlaneZX), AxisYColor)),
-                    (GizmoHandle.PlaneXY, new LineMesh(device, BuildPlane(GizmoHandle.PlaneXY), AxisZColor)),
-                    (GizmoHandle.RotateX, new LineMesh(device, BuildRing(GizmoHandle.RotateX), AxisXColor)),
-                    (GizmoHandle.RotateY, new LineMesh(device, BuildRing(GizmoHandle.RotateY), AxisYColor)),
-                    (GizmoHandle.RotateZ, new LineMesh(device, BuildRing(GizmoHandle.RotateZ), AxisZColor)),
-                    (GizmoHandle.ScaleX, new LineMesh(device, BuildScaleBar(Vector3.UnitX), AxisXColor)),
-                    (GizmoHandle.ScaleX, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitX), [AxisXColor])),
-                    (GizmoHandle.ScaleY, new LineMesh(device, BuildScaleBar(Vector3.UnitY), AxisYColor)),
-                    (GizmoHandle.ScaleY, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitY), [AxisYColor])),
-                    (GizmoHandle.ScaleZ, new LineMesh(device, BuildScaleBar(Vector3.UnitZ), AxisZColor)),
-                    (GizmoHandle.ScaleZ, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitZ), [AxisZColor])),
+                    (GizmoHandle.MoveX, new LineMesh(device, BuildArrow(Vector3.UnitX), AxisColors.X)),
+                    (GizmoHandle.MoveY, new LineMesh(device, BuildArrow(Vector3.UnitY), AxisColors.Y)),
+                    (GizmoHandle.MoveZ, new LineMesh(device, BuildArrow(Vector3.UnitZ), AxisColors.Z)),
+                    (GizmoHandle.PlaneYZ, new LineMesh(device, BuildPlane(GizmoHandle.PlaneYZ), AxisColors.X)),
+                    (GizmoHandle.PlaneZX, new LineMesh(device, BuildPlane(GizmoHandle.PlaneZX), AxisColors.Y)),
+                    (GizmoHandle.PlaneXY, new LineMesh(device, BuildPlane(GizmoHandle.PlaneXY), AxisColors.Z)),
+                    (GizmoHandle.RotateX, new LineMesh(device, BuildRing(GizmoHandle.RotateX), AxisColors.X)),
+                    (GizmoHandle.RotateY, new LineMesh(device, BuildRing(GizmoHandle.RotateY), AxisColors.Y)),
+                    (GizmoHandle.RotateZ, new LineMesh(device, BuildRing(GizmoHandle.RotateZ), AxisColors.Z)),
+                    (GizmoHandle.ScaleX, new LineMesh(device, BuildScaleBar(Vector3.UnitX), AxisColors.X)),
+                    (GizmoHandle.ScaleX, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitX), [AxisColors.X])),
+                    (GizmoHandle.ScaleY, new LineMesh(device, BuildScaleBar(Vector3.UnitY), AxisColors.Y)),
+                    (GizmoHandle.ScaleY, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitY), [AxisColors.Y])),
+                    (GizmoHandle.ScaleZ, new LineMesh(device, BuildScaleBar(Vector3.UnitZ), AxisColors.Z)),
+                    (GizmoHandle.ScaleZ, new SurfaceMesh(device, BuildScaleTip(Vector3.UnitZ), [AxisColors.Z])),
                     (GizmoHandle.ScaleAll, new SurfaceMesh(device, BuildCenterBox(), [CenterColor])),
                 ];
 

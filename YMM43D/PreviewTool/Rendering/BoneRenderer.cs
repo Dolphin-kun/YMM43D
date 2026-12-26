@@ -5,6 +5,7 @@ using YMM43D.Commons;
 using YMM43D.Graphics;
 using YMM43D.Graphics.Materials;
 using YMM43D.Graphics.Meshes;
+using YMM43D.PreviewTool.Posing;
 
 namespace YMM43D.PreviewTool.Rendering
 {
@@ -26,21 +27,27 @@ namespace YMM43D.PreviewTool.Rendering
             resources = new DeviceResourceCache<BoneResources>(device => new BoneResources(device));
         }
 
-        public void Draw(in Render3DContext render, IReadOnlyList<PreviewBone> bones, int selected)
+        public void Draw(in Render3DContext render, IReadOnlyList<PreviewBone> bones, int selected, IReadOnlyList<(Vector3 From, Vector3 To)> links)
         {
-            if (bones.Count == 0)
+            if (bones.Count == 0 && links.Count == 0)
                 return;
 
             var shared = resources.Get(render.Device);
 
-            for (var i = 0; i < bones.Count; i++)
+            foreach (var (from, to) in links)
+                shared.DrawLink(render, from, to);
+
+            foreach (var bone in bones)
             {
-                if (bones[i].HasParent)
-                    shared.DrawLink(render, bones[i].ParentTail, bones[i].Position);
+                if (bone.IsShown && bone.LinkedFrom is { } from)
+                    shared.DrawLink(render, from, bone.Position);
             }
 
             for (var i = 0; i < bones.Count; i++)
-                shared.DrawBone(render, bones[i].Position, bones[i].Tail, i == selected);
+            {
+                if (bones[i].IsShown || i == selected)
+                    shared.DrawBone(render, bones[i].Position, bones[i].Tail, i == selected);
+            }
         }
 
         public void Dispose() => resources.Dispose();

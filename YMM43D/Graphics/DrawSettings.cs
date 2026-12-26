@@ -14,7 +14,7 @@ namespace YMM43D.Graphics
 
         public bool DepthOnly { get; init; }
 
-        public bool LiftsLines { get; init; }
+        public bool MatchesDepth { get; init; }
 
         public ID3D11ShaderResourceView? Texture { get; init; }
 
@@ -29,6 +29,8 @@ namespace YMM43D.Graphics
         public ID3D11ShaderResourceView? Shade { get; init; }
 
         public ID3D11ShaderResourceView? Mirror { get; init; }
+
+        public ID3D11ShaderResourceView? Sphere { get; init; }
 
         public ID3D11ShaderResourceView? Bones { get; init; }
 

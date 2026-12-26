@@ -64,7 +64,7 @@ namespace YMM43D.PreviewTool
                 return true;
 
             if (Shape is SelectShape.Circle)
-                return DistanceToSegment(Center, from, to) <= Radius;
+                return ScreenGeometry.DistanceToSegment(Center, from, to) <= Radius;
 
             for (int i = 0, j = outline.Length - 1; i < outline.Length; j = i++)
             {
@@ -85,27 +85,12 @@ namespace YMM43D.PreviewTool
             return MathF.Abs(sum) / 2f;
         }
 
-        public static float DistanceToSegment(in Vector2 point, in Vector2 from, in Vector2 to)
-        {
-            var span = to - from;
-            var lengthSquared = span.LengthSquared();
-
-            if (lengthSquared < 1e-6f)
-                return Vector2.Distance(point, from);
-
-            var rate = Math.Clamp(Vector2.Dot(point - from, span) / lengthSquared, 0f, 1f);
-
-            return Vector2.Distance(point, from + span * rate);
-        }
-
         private static bool SegmentsCross(in Vector2 a, in Vector2 b, in Vector2 c, in Vector2 d)
         {
-            static float Side(in Vector2 p, in Vector2 q, in Vector2 r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-
-            var first = Side(a, b, c);
-            var second = Side(a, b, d);
-            var third = Side(c, d, a);
-            var fourth = Side(c, d, b);
+            var first = ScreenGeometry.Side(a, b, c);
+            var second = ScreenGeometry.Side(a, b, d);
+            var third = ScreenGeometry.Side(c, d, a);
+            var fourth = ScreenGeometry.Side(c, d, b);
 
             return first * second < 0f && third * fourth < 0f;
         }

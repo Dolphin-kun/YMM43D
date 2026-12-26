@@ -12,7 +12,7 @@ namespace Extrusion3D
 
         public static SurfaceGeometry Build(ModelImage image, float depth, bool paintsSides)
         {
-            var step = MathF.Max(1f, MathF.Max(image.Width, image.Height) / (float)MaxCells);
+            var step = MathF.Max(1f, MathF.Max(image.Width, image.Height) / MaxCells);
             var columns = Math.Max(1, (int)MathF.Ceiling(image.Width / step));
             var rows = Math.Max(1, (int)MathF.Ceiling(image.Height / step));
             var field = new Field(image, columns, rows);

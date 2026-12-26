@@ -51,14 +51,24 @@ namespace YMM43D.PreviewTool
             new(PreviewAction.ModeSelect, Key.Q, None),
             new(PreviewAction.ModeLoopCut, Key.C, None, true, PreviewContext.Edit),
             new(PreviewAction.ModeInflate, Key.S, Alt, true, PreviewContext.Edit),
-            new(PreviewAction.ModeMove, Key.G, None),
-            new(PreviewAction.ModeRotate, Key.R, None),
-            new(PreviewAction.ModeScale, Key.S, None),
+            new(PreviewAction.ModeMove, Key.G, None, true, PreviewContext.Object),
+            new(PreviewAction.ModeRotate, Key.R, None, true, PreviewContext.Object),
+            new(PreviewAction.ModeScale, Key.S, None, true, PreviewContext.Object),
 
             new(PreviewAction.AddKeyFrame, Key.I, None),
             new(PreviewAction.ToggleAutoKeyFrame, Key.K, None),
 
             new(PreviewAction.ToggleEditMode, Key.Tab, None),
+            new(PreviewAction.TogglePoseMode, Key.Tab, Ctrl),
+            new(PreviewAction.TransformMove, Key.G, None, false, PreviewContext.Pose),
+            new(PreviewAction.TransformRotate, Key.R, None, false, PreviewContext.Pose),
+            new(PreviewAction.ResetBoneMove, Key.G, Alt, true, PreviewContext.Pose),
+            new(PreviewAction.ResetBoneTurn, Key.R, Alt, true, PreviewContext.Pose),
+            new(PreviewAction.ParentBone, Key.OemOpenBrackets, None, true, PreviewContext.Pose),
+            new(PreviewAction.ChildBone, Key.OemCloseBrackets, None, true, PreviewContext.Pose),
+            new(PreviewAction.ToggleAllBones, Key.H, Alt, true, PreviewContext.Pose),
+            new(PreviewAction.ChooseParent, Key.P, Ctrl, true, PreviewContext.Object),
+            new(PreviewAction.ClearParent, Key.P, Alt, true, PreviewContext.Object),
             new(PreviewAction.EditVertices, Key.D1, None, true, PreviewContext.Edit),
             new(PreviewAction.EditEdges, Key.D2, None, true, PreviewContext.Edit),
             new(PreviewAction.EditFaces, Key.D3, None, true, PreviewContext.Edit),
@@ -115,11 +125,8 @@ namespace YMM43D.PreviewTool
             new(PreviewAction.CursorToOrigin, Key.C, Shift, true, PreviewContext.Edit),
         ];
 
-        public static PreviewAction? Find(Key key, ModifierKeys modifiers) => Find(key, modifiers, false);
-
-        public static PreviewAction? Find(Key key, ModifierKeys modifiers, bool editing)
+        public static PreviewAction? Find(Key key, ModifierKeys modifiers, PreviewContext context = PreviewContext.Object)
         {
-            var wanted = editing ? PreviewContext.Edit : PreviewContext.Object;
             PreviewAction? loose = null;
 
             foreach (var shortcut in All)
@@ -127,7 +134,7 @@ namespace YMM43D.PreviewTool
                 if (shortcut.Key != key || shortcut.Modifiers != modifiers)
                     continue;
 
-                if (shortcut.Context == wanted)
+                if (shortcut.Context == context)
                     return shortcut.Action;
 
                 if (shortcut.Context == PreviewContext.Any)
@@ -178,6 +185,8 @@ namespace YMM43D.PreviewTool
             Key.OemMinus => "-",
             Key.OemPeriod => ".",
             Key.OemComma => ",",
+            Key.OemOpenBrackets => "[",
+            Key.OemCloseBrackets => "]",
             Key.Escape => "Esc",
             Key.D0 or Key.D1 or Key.D2 or Key.D3 or Key.D5 or Key.D7 => ((int)key - (int)Key.D0).ToString(),
             _ => key.ToString(),

@@ -20,16 +20,13 @@ namespace YMM43D.PreviewTool
         private Vector3 axis;
         private float axisPosition;
 
-        private Vector3 turnRight;
-        private Vector3 turnUp;
-        private float lastAngle;
+        private TurnGrip grip;
 
         private Vector3 startPosition;
         private float startRotation;
 
         private Vector3 rawShift;
         private Vector3 appliedShift;
-        private float rawTurn;
         private float appliedTurn;
 
         private float scaleReach;
@@ -141,7 +138,7 @@ namespace YMM43D.PreviewTool
         {
             planePoint = gizmo.Origin;
             rawShift = appliedShift = Vector3.Zero;
-            rawTurn = appliedTurn = 0f;
+            appliedTurn = 0f;
 
             if (TransformGizmo.IsAxis(grabbed))
             {
@@ -192,12 +189,11 @@ namespace YMM43D.PreviewTool
                     grabbed = GizmoHandle.RotateZ;
 
                 axis = turning is not null ? gizmo.TurnAxis(grabbed) : Vector3.UnitZ;
-                (turnRight, turnUp) = TransformGizmo.PlaneBasis(axis);
 
-                if (GetAngle(ray, gizmo.Origin) is not { } angle)
+                if (TurnGrip.Grab(gizmo, axis, ray) is not { } held)
                     return false;
 
-                lastAngle = angle;
+                grip = held;
 
                 return true;
             }
@@ -350,18 +346,12 @@ namespace YMM43D.PreviewTool
 
         private bool Turn(in PickRay ray, in SnapGrid snap)
         {
-            if (GetAngle(ray, planePoint) is not { } angle)
+            if (grip.Degrees(ray) is not { } turned)
                 return false;
-
-            var delta = angle - lastAngle;
-            delta -= MathF.Tau * MathF.Round(delta / MathF.Tau);
-            lastAngle = angle;
 
             if (turning is null)
             {
-                rawTurn -= float.RadiansToDegrees(delta);
-
-                var flat = snap.SnapTurn(startRotation, rawTurn);
+                var flat = snap.SnapTurn(startRotation, -turned);
                 var change = flat - appliedTurn;
 
                 if (change == 0f)
@@ -375,9 +365,7 @@ namespace YMM43D.PreviewTool
                 return true;
             }
 
-            rawTurn += float.RadiansToDegrees(delta);
-
-            var wanted = snap.SnapTurn(0f, rawTurn);
+            var wanted = snap.SnapTurn(0f, turned);
 
             if (wanted == appliedTurn)
                 return false;
@@ -393,12 +381,8 @@ namespace YMM43D.PreviewTool
                 return false;
 
             var moved = GizmoTurn.Apply(turnStart, turnFrameInverse, axis, Handle, degrees, space);
-            var angles = rotation.ToAngles(moved);
-
-            var change = new Vector3(
-                Rotation3D.Wrap(angles.X - turnAngles.X),
-                Rotation3D.Wrap(angles.Y - turnAngles.Y),
-                Rotation3D.Wrap(angles.Z - turnAngles.Z));
+            var angles = Rotation3D.Nearest(rotation.ToAngles(moved), turnAngles);
+            var change = angles - turnAngles;
 
             if (MathF.Abs(change.X) < 1e-4f && MathF.Abs(change.Y) < 1e-4f && MathF.Abs(change.Z) < 1e-4f)
                 return false;
@@ -413,13 +397,6 @@ namespace YMM43D.PreviewTool
             }
 
             return true;
-        }
-
-        private float? GetAngle(in PickRay ray, in Vector3 origin)
-        {
-            var angle = GizmoTurn.Measure(ray, origin, axis, turnRight, turnUp);
-
-            return float.IsNaN(angle) ? null : angle;
         }
     }
 }

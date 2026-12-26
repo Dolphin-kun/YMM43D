@@ -52,7 +52,7 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(IsPlaced), true)]
         public Animation Z { get; } = new(500, -1000000, 1000000);
 
-        [Display(GroupName = Lamp, Name = "届く距離", Description = "光が届く距離", Order = AfterGeneral)]
+        [Display(GroupName = Lamp, Name = "到達距離", Description = "光が届く距離", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 100, 5000)]
         [ShowPropertyEditorWhen(nameof(IsPlaced), true)]
         public Animation Reach { get; } = new(2000, 1, 1000000);
@@ -76,7 +76,7 @@ namespace YMM43D.Project.Items
         [AnimationSlider("F0", "%", 0, 200)]
         public Animation Brightness { get; } = new(SceneLighting.DefaultBrightness * 100, 0, 10000);
 
-        [Display(GroupName = Shade, Name = "影を落とす", Description = "光をさえぎった物の後ろを暗くします", Order = AfterGeneral)]
+        [Display(GroupName = Shade, Name = "影", Description = "光をさえぎった物の後ろを暗くします", Order = AfterGeneral)]
         [ToggleSlider]
         public bool CastsShadow { get; set => Set(ref field, value); }
 

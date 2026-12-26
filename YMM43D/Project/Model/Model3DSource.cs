@@ -26,7 +26,7 @@ namespace YMM43D.Project.Model
             if (parameter.Model is not { } model || model.Indices.Length < 3)
                 return false;
 
-            var skin = model.HasBones && parameter.GetPose(model, itemTime) is { } pose ? ModelPose.Skin(model, pose) : null;
+            var skin = model.HasBones ? ModelPose.Skin(model, parameter.GetPose(model, itemTime)) : null;
 
             if (Volatile.Read(ref volume) is not { } found || !found.Matches(model, skin))
                 Volatile.Write(ref volume, found = new Volume(model, skin, Build(model, skin)));

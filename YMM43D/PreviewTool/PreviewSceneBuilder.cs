@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using YMM43D.Commons;
 using YMM43D.Player;
+using YMM43D.Plugin;
 using YMM43D.Project.Shape;
 using YukkuriMovieMaker.Plugin.Effects;
 using YukkuriMovieMaker.Commons;
@@ -16,6 +17,7 @@ namespace YMM43D.PreviewTool
         private readonly record struct Placed(I3DProvider Provider, ImmutableList<IVideoEffect> Effects);
 
         private readonly I3DProvider fallbackProvider = fallbackProvider;
+        private readonly OwnShapeSources ownShapes = new();
 
         private (Guid Timeline, int Width, int Height, int Fps, int Frame, int Length) lastSignature;
 
@@ -51,7 +53,8 @@ namespace YMM43D.PreviewTool
             var fps = Math.Max(1, timeline.VideoInfo.FPS);
             var updated = new List<PreviewItem>();
 
-            var flattening = new GroupFlattening(GroupLookup.Build(timeline, frame, fps), devices, SourceDescription, frame);
+            var groups = GroupLookup.Build(timeline, frame, fps);
+            var flattening = new GroupFlattening(groups, devices, SourceDescription, frame);
 
             var alive = items
                 .OfType<IVideoItem>()
@@ -59,14 +62,13 @@ namespace YMM43D.PreviewTool
                 .Where(item => FrameContext.IsAlive(item, frame))
                 .ToArray();
 
-            if (SourceDescription is { } source)
+            foreach (var item in alive)
             {
-                foreach (var item in alive)
-                {
-                    if (item is ShapeItem { ShapeParameter: Shape3DParameter shape })
-                        shape.AimTargets(new TimelineItemSourceDescription(source, frame - item.Frame, item.Length, item.Layer));
-                }
+                if (item is ShapeItem { ShapeParameter: Shape3DParameter shape })
+                    shape.AimTargets(groups, item);
             }
+
+            ownShapes.RetainOnly(alive.Select(ShapeOf).OfType<ShapeParameter3DBase>().ToHashSet());
 
             var placedComposites = alive
                 .Where(item => item is GroupItem { IsComposite: true } && SceneDepthCollector.HasSolidEffect(item))
@@ -75,7 +77,8 @@ namespace YMM43D.PreviewTool
             var visible = alive
                 .Where(IsDrawn)
                 .Where(item => !placedComposites.Any(composite => SceneDepthCollector.Composes(composite, item)))
-                .OrderBy(item => item.Layer);
+                .OrderBy(item => item.IsAlwaysOnTop)
+                .ThenBy(item => item.Layer);
 
             foreach (var item in visible)
             {
@@ -86,7 +89,11 @@ namespace YMM43D.PreviewTool
             Items = updated;
         }
 
-        public void Clear() => Items = [];
+        public void Clear()
+        {
+            Items = [];
+            ownShapes.Clear();
+        }
 
         private static bool IsDrawn(IVideoItem item) => item switch
         {
@@ -114,9 +121,12 @@ namespace YMM43D.PreviewTool
 
             if (!SceneDepthCollector.HasSolidEffect(item))
             {
+                if (ShapeOf(item) is { } shape && devices is not null)
+                    ownShapes.Prepare(shape, devices);
+
                 var sources = SceneDepthCollector.FindSources(item, devices).ToArray();
 
-                return sources.Length > 0
+                return sources.Length > 0 || SceneDepthCollector.IsSolid(item)
                     ? sources.Select(provider => new Placed(provider, []))
                     : [new Placed(fallbackProvider, flatWithGroups)];
             }
@@ -138,6 +148,8 @@ namespace YMM43D.PreviewTool
 
             return solids.Count > 0 ? solids : [new Placed(fallbackProvider, flatWithGroups)];
         }
+
+        private static ShapeParameter3DBase? ShapeOf(IVideoItem item) => (item as ShapeItem)?.ShapeParameter as ShapeParameter3DBase;
 
         private static ImmutableList<IVideoEffect> Preceding(IEnumerable<IVideoEffect> effects, IVideoEffect solid)
         {

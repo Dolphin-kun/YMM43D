@@ -4,7 +4,6 @@ namespace YMM43D.Graphics.Meshes
 {
     public static class MeshUv
     {
-        private const float Weld = 1e-4f;
         private const float Flat = 1e-3f;
         private const float SameSide = 0.9f;
 
@@ -45,13 +44,13 @@ namespace YMM43D.Graphics.Meshes
                 return null;
 
             var grid = new FaceGrid(from);
-            var corners = new Dictionary<(long, long, long), List<(int Face, int Corner)>>();
+            var corners = new Dictionary<PointKey, List<(int Face, int Corner)>>();
 
             for (var f = 0; f < from.Faces.Length; f++)
             {
                 for (var i = 0; i < from.Faces[f].Length; i++)
                 {
-                    var key = KeyOf(from.Points[from.Faces[f][i]]);
+                    var key = PointKey.Of(from.Points[from.Faces[f][i]]);
 
                     if (!corners.TryGetValue(key, out var list))
                         corners[key] = list = [];
@@ -60,7 +59,19 @@ namespace YMM43D.Graphics.Meshes
                 }
             }
 
+            var places = corners.Values.Select(list => list[0]).ToArray();
+            var tree = new Lazy<PointTree>(() => new PointTree(places.Select(one => from.Points[from.Faces[one.Face][one.Corner]])));
             var result = new Vector2[to.Faces.Length][];
+
+            Vector2 Nearest(Vector3 point)
+            {
+                if (places.Length == 0)
+                    return Vector2.Zero;
+
+                var (face, corner) = places[tree.Value.Nearest(point)];
+
+                return source[face][corner];
+            }
 
             for (var f = 0; f < to.Faces.Length; f++)
             {
@@ -76,7 +87,7 @@ namespace YMM43D.Graphics.Meshes
 
                     uvs[i] = host >= 0
                         ? Interpolate(from, source, host, point)
-                        : Matching(from, source, corners, point, normal) ?? Nearest(from, source, point);
+                        : Matching(from, source, corners, point, normal) ?? Nearest(point);
                 }
 
                 result[f] = uvs;
@@ -146,29 +157,31 @@ namespace YMM43D.Graphics.Meshes
 
         private static (int Index, float Weight)[][] Blends(MeshTopology to, MeshTopology from)
         {
-            var places = new Dictionary<(long, long, long), int>();
+            var places = new Dictionary<PointKey, int>();
 
             for (var i = 0; i < from.Points.Length; i++)
-                places.TryAdd(KeyOf(from.Points[i]), i);
+                places.TryAdd(PointKey.Of(from.Points[i]), i);
 
-            FaceGrid? grid = null;
+            var grid = new Lazy<FaceGrid>(() => new FaceGrid(from));
+            var tree = new Lazy<PointTree>(() => new PointTree(from.Points));
+            var loose = Enumerable.Range(0, from.Edges.Length).Where(from.IsLoose).Select(edge => from.Edges[edge]).ToArray();
             var blends = new (int Index, float Weight)[to.Points.Length][];
 
             for (var i = 0; i < to.Points.Length; i++)
             {
                 var point = to.Points[i];
 
-                blends[i] = places.TryGetValue(KeyOf(point), out var same)
+                blends[i] = places.TryGetValue(PointKey.Of(point), out var same)
                     ? [(same, 1f)]
-                    : AlongEdge(from, point) ?? WithinFace(from, grid ??= new FaceGrid(from), point) ?? [(NearestPoint(from, point), 1f)];
+                    : AlongEdge(from, grid.Value.EdgesNear(point).Concat(loose), point) ?? WithinFace(from, grid.Value, point) ?? [(tree.Value.Nearest(point), 1f)];
             }
 
             return blends;
         }
 
-        private static (int Index, float Weight)[]? AlongEdge(MeshTopology from, Vector3 point)
+        private static (int Index, float Weight)[]? AlongEdge(MeshTopology from, IEnumerable<MeshEdge> edges, Vector3 point)
         {
-            foreach (var edge in from.Edges)
+            foreach (var edge in edges)
             {
                 var (a, b) = (from.Points[edge.A], from.Points[edge.B]);
                 var span = b - a;
@@ -179,7 +192,7 @@ namespace YMM43D.Graphics.Meshes
 
                 var t = Vector3.Dot(point - a, span) / length;
 
-                if (t is < 0f or > 1f || Vector3.DistanceSquared(point, a + span * t) > Weld * Weld * MathF.Max(1f, length))
+                if (t is < 0f or > 1f || Vector3.DistanceSquared(point, a + span * t) > PointKey.Weld * PointKey.Weld * MathF.Max(1f, length))
                     continue;
 
                 return [(edge.A, 1f - t), (edge.B, t)];
@@ -198,22 +211,6 @@ namespace YMM43D.Graphics.Meshes
             var weights = FaceWeights(from, host, point);
 
             return [.. from.Faces[host].Select((corner, i) => (corner, weights[i]))];
-        }
-
-        private static int NearestPoint(MeshTopology from, Vector3 point)
-        {
-            var best = 0;
-            var distance = float.MaxValue;
-
-            for (var i = 0; i < from.Points.Length; i++)
-            {
-                var here = Vector3.DistanceSquared(from.Points[i], point);
-
-                if (here < distance)
-                    (best, distance) = (i, here);
-            }
-
-            return best;
         }
 
         private static float[] FaceWeights(MeshTopology mesh, int face, Vector3 point)
@@ -317,9 +314,9 @@ namespace YMM43D.Graphics.Meshes
             return MathF.Tan(angle / 2f);
         }
 
-        private static Vector2? Matching(MeshTopology from, Vector2[][] uvs, Dictionary<(long, long, long), List<(int Face, int Corner)>> corners, Vector3 point, Vector3 normal)
+        private static Vector2? Matching(MeshTopology from, Vector2[][] uvs, Dictionary<PointKey, List<(int Face, int Corner)>> corners, Vector3 point, Vector3 normal)
         {
-            if (!corners.TryGetValue(KeyOf(point), out var list))
+            if (!corners.TryGetValue(PointKey.Of(point), out var list))
                 return null;
 
             var (face, corner) = list.MaxBy(one => Vector3.Dot(from.NormalOf(one.Face), normal));
@@ -327,37 +324,13 @@ namespace YMM43D.Graphics.Meshes
             return uvs[face][corner];
         }
 
-        private static Vector2 Nearest(MeshTopology from, Vector2[][] uvs, Vector3 point)
-        {
-            var best = (Face: 0, Corner: 0);
-            var distance = float.MaxValue;
-
-            for (var f = 0; f < from.Faces.Length; f++)
-            {
-                for (var i = 0; i < from.Faces[f].Length; i++)
-                {
-                    var here = Vector3.DistanceSquared(from.Points[from.Faces[f][i]], point);
-
-                    if (here < distance)
-                    {
-                        distance = here;
-                        best = (f, i);
-                    }
-                }
-            }
-
-            return from.Faces.Length == 0 ? Vector2.Zero : uvs[best.Face][best.Corner];
-        }
-
-        private static (long, long, long) KeyOf(in Vector3 point)
-            => ((long)MathF.Round(point.X / Weld), (long)MathF.Round(point.Y / Weld), (long)MathF.Round(point.Z / Weld));
-
         private sealed class FaceGrid
         {
             private const int MaxCellsPerFace = 4096;
 
             private readonly MeshTopology mesh;
             private readonly Dictionary<(int, int, int), List<int>> cells = [];
+            private readonly List<int> wide = [];
             private readonly float cell;
             private readonly float tolerance;
 
@@ -377,7 +350,10 @@ namespace YMM43D.Graphics.Meshes
                     var (a, b) = (CellOf(low - new Vector3(tolerance)), CellOf(high + new Vector3(tolerance)));
 
                     if ((long)(b.X - a.X + 1) * (b.Y - a.Y + 1) * (b.Z - a.Z + 1) > MaxCellsPerFace)
+                    {
+                        wide.Add(f);
                         continue;
+                    }
 
                     for (var x = a.X; x <= b.X; x++)
                     {
@@ -397,12 +373,7 @@ namespace YMM43D.Graphics.Meshes
 
             public int Host(Vector3 point, Vector3 normal)
             {
-                var (x, y, z) = CellOf(point);
-
-                if (!cells.TryGetValue((x, y, z), out var faces))
-                    return -1;
-
-                foreach (var face in faces)
+                foreach (var face in FacesNear(point))
                 {
                     var faceNormal = mesh.NormalOf(face);
 
@@ -420,6 +391,19 @@ namespace YMM43D.Graphics.Meshes
 
                 return -1;
             }
+
+            public IEnumerable<MeshEdge> EdgesNear(Vector3 point)
+            {
+                foreach (var face in FacesNear(point))
+                {
+                    var corners = mesh.Faces[face];
+
+                    for (var i = 0; i < corners.Length; i++)
+                        yield return MeshTopology.Key(corners[i], corners[(i + 1) % corners.Length]);
+                }
+            }
+
+            private IEnumerable<int> FacesNear(Vector3 point) => cells.TryGetValue(CellOf(point), out var faces) ? faces.Concat(wide) : wide;
 
             private bool Inside(int[] corners, Vector3 normal, Vector3 point)
             {

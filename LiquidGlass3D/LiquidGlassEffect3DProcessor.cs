@@ -11,7 +11,6 @@ namespace LiquidGlass3D
 {
     internal sealed class LiquidGlassEffect3DProcessor(LiquidGlassEffect3D effect, IGraphicsDevicesAndContext devices) : VideoEffect3DProcessorBase(effect, devices)
     {
-        private const string FieldPrelude = "#define GLASS_FIELD 1";
         private const int FieldSlot = 10;
         private const int NormalSlot = 11;
         private const float BoundsMargin = 1.6f;
@@ -150,7 +149,7 @@ namespace LiquidGlass3D
 
         private sealed class FieldResources(ID3D11Device device) : IDisposable
         {
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, Vertex.InputElements, new ShaderMaterial(device, typeof(FieldResources).Assembly, "LiquidGlass3D.hlsl", FieldPrelude));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, Vertex.InputElements, new ShaderMaterial(device, typeof(FieldResources).Assembly, "LiquidGlass3DVertex", "LiquidGlass3DFieldPixel"));
 
             public BoxMesh Mesh { get; } = BoxMesh.CreateUnitCube(device);
 

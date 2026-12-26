@@ -62,7 +62,7 @@ namespace LiquidGlass3D
 
         private sealed class GlassResources(ID3D11Device device) : IDisposable
         {
-            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, Vertex.InputElements, new ShaderMaterial(device, typeof(GlassResources).Assembly, "LiquidGlass3D.hlsl"));
+            public RenderPipeline<TransformConstants> Pipeline { get; } = new(device, Vertex.InputElements, new ShaderMaterial(device, typeof(GlassResources).Assembly, "LiquidGlass3DVertex", "LiquidGlass3DPixel"));
 
             public BoxMesh Mesh { get; } = BoxMesh.CreateUnitCube(device);
 

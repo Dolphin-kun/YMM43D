@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using YMM43D.Commons;
 using YMM43D.Graphics.Models;
@@ -16,15 +17,68 @@ namespace YMM43D.Project.Model
 
     internal interface IBoneHost : IModelHost
     {
-        ModelBonePose BoneFor(string name);
+        ImmutableList<ModelBonePose> Poses { get; set; }
 
-        void DropBoneIfUntouched(string name);
+        BonePosing Posing { get; }
+    }
+
+    internal interface IBoneSource : IModelHost
+    {
+        bool IsSwinging { get; }
+
+        Matrix4x4 GetFit(in FrameContext time);
+
+        Matrix4x4 GetTurn(in FrameContext time);
+
+        IReadOnlyList<Matrix4x4>? GetPose(in FrameContext time);
+
+        void Swing(in FrameContext time, in Matrix4x4 world);
+    }
+
+    internal static class BoneHosts
+    {
+        public static ModelBonePose? PoseOf(this IBoneHost host, string name) => host.Poses.Find(pose => pose.Name == name);
+
+        public static IEnumerable<ModelBonePose> PosesOf(this IEnumerable<IBoneHost> hosts, string name) => hosts.Select(host => host.PoseOf(name)).OfType<ModelBonePose>();
+
+        public static ModelBonePose BoneFor(this IBoneHost host, string name)
+        {
+            if (host.PoseOf(name) is { } found)
+                return found;
+
+            var made = new ModelBonePose(name);
+
+            host.Poses = host.Poses.Add(made);
+
+            return made;
+        }
+
+        public static void DropUntouched(this IBoneHost host) => host.Poses = host.Poses.RemoveAll(pose => pose.IsUntouched);
+
+        public static void DropBoneIfUntouched(this IBoneHost host, string name)
+        {
+            if (host.PoseOf(name) is { IsUntouched: true } found)
+                host.Poses = host.Poses.Remove(found);
+        }
     }
 
     internal static class ModelMotion
     {
         public static ModelAnimation? Find(ModelData model, string file, string name)
             => ModelMotions.Find(model, file, name);
+
+        public static string Choose(ModelData? model, string file, string name)
+        {
+            if (model is null)
+                return name;
+
+            var added = ModelMotions.For(model, file);
+
+            if (added.Count > 0)
+                return added.Any(one => one.Name == name) ? name : added[0].Name;
+
+            return Find(model, file, name) is null ? string.Empty : name;
+        }
 
         public static float SecondsOf(
             ModelAnimation motion, in FrameContext time, float speed, float start, bool loops)
@@ -39,52 +93,39 @@ namespace YMM43D.Project.Model
 
             return at < 0f ? at + motion.Duration : at;
         }
-
-        public static Matrix4x4[]? Sample(
-            ModelData model,
-            ModelAnimation? motion,
-            in FrameContext time,
-            float speed,
-            float start,
-            bool loops)
-        {
-            if (motion is null)
-                return null;
-
-            var pose = BonePoses.Identity(model.Bones.Length);
-
-            ModelAnimationSampler.Sample(motion, SecondsOf(motion, time, speed, start, loops), pose, null);
-
-            return pose;
-        }
     }
 
     internal static class BonePoses
     {
-        public static Matrix4x4[]? Apply(
-            ModelData model,
-            IReadOnlyList<ModelBonePose> poses,
-            in FrameContext time,
-            Matrix4x4[]? onto)
+        public static Matrix4x4[]? Settled(ModelData model, IReadOnlyList<ModelBonePose> poses, in FrameContext time, Matrix4x4[]? motion)
         {
-            foreach (var bone in poses)
+            var rig = model.Rig;
+            var turns = new Dictionary<int, Matrix4x4>();
+
+            foreach (var pose in poses)
             {
-                if (bone.Name.Length == 0 || bone.IsStill(time))
+                var values = pose.ValuesAt(time);
+
+                if (values.IsStill)
                     continue;
 
-                var rotation = bone.GetRotation(time);
+                var turn = Rotation3D.ForObject(values.Turn.X, values.Turn.Y, values.Turn.Z);
 
-                for (var i = 0; i < model.Bones.Length; i++)
+                foreach (var bone in rig.Named(pose.Name))
                 {
-                    if (model.Bones[i].Name != bone.Name)
-                        continue;
+                    motion ??= Identity(model.Bones.Length);
 
-                    onto ??= Identity(model.Bones.Length);
-                    onto[i] = rotation * onto[i];
+                    if (rig.IsLinked(bone) || (values.TurnsLegs && rig.IsCarrier(bone)))
+                        turns[bone] = turn;
+                    else
+                        motion[bone] = turn * motion[bone];
+
+                    if (values.Move != Vector3.Zero)
+                        motion[bone] *= Matrix4x4.CreateTranslation(rig.MoveOf(bone, values.Move));
                 }
             }
 
-            return onto;
+            return ModelMmd.Settle(model, motion, turns);
         }
 
         public static Matrix4x4[] Identity(int count)

@@ -14,7 +14,7 @@ namespace YMM43D.Project.Items
     {
         private const string Place = "カメラ位置";
         private const string Focus = "ピント";
-        private const string Hand = "手ブレ";
+        private const string Hand = "手ぶれ";
 
         private const int AfterGeneral = 100;
 
@@ -23,7 +23,7 @@ namespace YMM43D.Project.Items
         private const float DriftIn = 0.35f;
         private const float RollShare = 0.6f;
 
-        [Display(GroupName = Place, Name = "置き方", Description = "カメラの位置と向きの決め方", Order = AfterGeneral)]
+        [Display(GroupName = Place, Name = "配置方式", Description = "カメラの位置と向きの決め方", Order = AfterGeneral)]
         [EnumComboBox]
         public CameraAim AimMode { get; set => Set(ref field, value, nameof(AimMode), nameof(AimsByOrbit), nameof(HasPosition), nameof(HasTarget), nameof(HasAngles), nameof(HasFocusDistance)); } = CameraAim.Target;
 
@@ -84,16 +84,16 @@ namespace YMM43D.Project.Items
         [AnimationSlider("F1", "°", -180, 180)]
         public Animation Roll { get; } = new(0, -100000, 100000);
 
-        [Display(GroupName = Place, Name = "視野角変更", Description = "入れると視野角を自分で決め、切ると Z=0 の面が YMM4 の画面と同じ大きさに写る画角になります", Order = AfterGeneral)]
+        [Display(GroupName = Place, Name = "視野角変更", Description = "入れると視野角を自分で決め、切ると Z=0 の面が YMM4 の画面と同じ大きさに写る視野角になります", Order = AfterGeneral)]
         [ToggleSlider]
         public bool IsFieldOfViewEnabled { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Place, Name = "視野角", Description = "縦方向の画角", Order = AfterGeneral)]
+        [Display(GroupName = Place, Name = "視野角", Description = "縦方向の視野角", Order = AfterGeneral)]
         [AnimationSlider("F1", "°", 1, 179)]
         [ShowPropertyEditorWhen(nameof(IsFieldOfViewEnabled), true)]
         public Animation FieldOfView { get; } = new(DefaultFieldOfView, 1, 179);
 
-        [Display(GroupName = Place, Name = "画角の変え方", Description = "画角を変えたときに、カメラを前後させるかどうか", Order = AfterGeneral)]
+        [Display(GroupName = Place, Name = "ズーム方式", Description = "視野角を変えたときに、カメラを前後させるかどうか", Order = AfterGeneral)]
         [EnumComboBox]
         [ShowPropertyEditorWhen(nameof(IsFieldOfViewEnabled), true)]
         public CameraFovStyle FovStyle { get; set => Set(ref field, value); } = CameraFovStyle.Angle;
@@ -114,32 +114,32 @@ namespace YMM43D.Project.Items
         [ShowPropertyEditorWhen(nameof(HasFocusDistance), true)]
         public Animation FocusDistance { get; } = new(DefaultZ, 1, 1000000);
 
-        [Display(GroupName = Hand, Name = "手ブレ", Description = "カメラを手で持ったように細かく揺らします", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "手ぶれ", Description = "カメラを手で持ったように細かく揺らします", Order = AfterGeneral)]
         [ToggleSlider]
         public bool IsShakeEnabled { get; set => Set(ref field, value); }
 
-        [Display(GroupName = Hand, Name = "位置のゆれ", Description = "カメラがどれだけ動くか", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "位置の揺れ", Description = "カメラがどれだけ動くか", Order = AfterGeneral)]
         [AnimationSlider("F1", "px", 0, 50)]
         [ShowPropertyEditorWhen(nameof(IsShakeEnabled), true)]
         public Animation ShakeShift { get; } = new(6, 0, 1000000);
 
-        [Display(GroupName = Hand, Name = "向きのゆれ", Description = "カメラがどれだけ振れるか", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "向きの揺れ", Description = "カメラがどれだけ振れるか", Order = AfterGeneral)]
         [AnimationSlider("F2", "°", 0, 5)]
         [ShowPropertyEditorWhen(nameof(IsShakeEnabled), true)]
         public Animation ShakeTurn { get; } = new(0.6, 0, 100000);
 
-        [Display(GroupName = Hand, Name = "速さ", Description = "1 秒に何回ゆれるか", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "速さ", Description = "1 秒に何回揺れるか", Order = AfterGeneral)]
         [AnimationSlider("F2", "回/秒", 0.1, 10)]
         [ShowPropertyEditorWhen(nameof(IsShakeEnabled), true)]
         public Animation ShakeSpeed { get; } = new(2.5, 0.01, 1000);
 
-        [Display(GroupName = Hand, Name = "細かさ", Description = "細かいゆれをどれだけ混ぜるか", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "細かさ", Description = "細かい揺れをどれだけ混ぜるか", Order = AfterGeneral)]
         [TextBoxSlider("F0", "", CameraShake.LeastDetail, CameraShake.MostDetail)]
         [Range(CameraShake.LeastDetail, CameraShake.MostDetail)]
         [ShowPropertyEditorWhen(nameof(IsShakeEnabled), true)]
         public int ShakeDetail { get; set => Set(ref field, Math.Clamp(value, CameraShake.LeastDetail, CameraShake.MostDetail)); } = 2;
 
-        [Display(GroupName = Hand, Name = "種", Description = "ゆれ方を決める乱数の種", Order = AfterGeneral)]
+        [Display(GroupName = Hand, Name = "シード", Description = "揺れ方を変える番号", Order = AfterGeneral)]
         [TextBoxSlider("F0", "", 0, 99)]
         [Range(0, 9999)]
         [ShowPropertyEditorWhen(nameof(IsShakeEnabled), true)]

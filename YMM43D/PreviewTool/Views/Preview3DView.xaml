@@ -100,11 +100,11 @@
                           InputGestureText="{Binding Keys[DriveSceneCamera]}"
                           ToolTip="入れると、見る位置がカメラアイテムに追従し、ドラッグがそのカメラを直接動かします。外すと見る位置だけが動き、出力は変わりません。入れている間はドラッグでアイテムを掴めません。動かすときは、選んでから軸ハンドルを掴んでください。"/>
 
-                <MenuItem Header="ドラッグで中間点を打つ"
+                <MenuItem Header="ドラッグで中間点を追加"
                           IsCheckable="True"
                           IsChecked="{Binding InsertsKeyFrame}"
                           InputGestureText="{Binding Keys[ToggleAutoKeyFrame]}"
-                          ToolTip="入れると、ドラッグがいまの再生位置に中間点を打ち、そこだけを動かします。外すと、打ってある中間点すべてが同じだけ動きます。カメラにもアイテムにも効きます。"/>
+                          ToolTip="入れると、ドラッグがいまの再生位置に中間点を追加し、そこだけを動かします。外すと、すでにある中間点すべてが同じだけ動きます。カメラにもアイテムにも効きます。"/>
 
                 <MenuItem Header="現在の再生位置に中間点を追加"
                           Command="{Binding AddKeyFrameCommand}"
@@ -129,13 +129,13 @@
                           IsCheckable="True"
                           IsChecked="{Binding IsSidebarOpen}"
                           InputGestureText="{Binding Keys[ToggleSidebar]}"
-                          ToolTip="プレビューの右に、選んだところの位置・3Dカーソル・材質・シェイプキー・直前の操作のやり直しなどを出す欄を開きます。右端の「＜」を押しても開け閉めできます。"/>
+                          ToolTip="プレビューの右に、選んだところの位置・3Dカーソル・材質・シェイプキー・直前の操作のやり直しなどを出す欄を開きます。右端のタブを押しても開け閉めできます。"/>
 
-                <MenuItem Header="モデルを網で出す"
+                <MenuItem Header="ワイヤーフレーム"
                           IsCheckable="True"
                           IsChecked="{Binding ShowsMesh}"
                           InputGestureText="{Binding Keys[ToggleWireframe]}"
-                          ToolTip="3Dモデルを面で塗らず、線だけ（網）で出します。体の中のボーンが見えるので、ボーンを掴みやすくなります。動画の出力には関係ありません。"/>
+                          ToolTip="3Dモデルを面で塗らず、線だけ（網）で出します。体の中のボーンが見えるので、ポーズモードで掴みやすくなります。動画の出力には関係ありません。"/>
 
                 <MenuItem Header="UV エディタ"
                           IsCheckable="True"
@@ -146,29 +146,29 @@
             </MenuItem>
 
             <MenuItem Header="編集">
-                <MenuItem Header="すべて選ぶ"
+                <MenuItem Header="すべて選択"
                           Command="{Binding SelectAllCommand}"
                           InputGestureText="{Binding Keys[SelectAll]}"
                           ToolTip="3Dプレビューに出ているアイテムをすべて選びます。Ctrl を押しながらクリックすると、1つずつ足したり外したりできます。選んだものはまとめて動かせます。"/>
 
-                <MenuItem Header="選択を解除"
+                <MenuItem Header="選択解除"
                           Command="{Binding ClearSelectionCommand}"
                           InputGestureText="{Binding Keys[ClearSelection]}"/>
 
                 <Separator/>
 
-                <MenuItem Header="書き出す">
+                <MenuItem Header="エクスポート">
                     <MenuItem Header="OBJ（.obj ＋ .mtl）…"
                               Command="{Binding ExportObjCommand}"
-                              ToolTip="選んでいる 3Dアイテムの形を、モディファイアとシェイプキーを今の時点の値で掛けた形で書き出します。材質の画像は書き出し先へ写します。"/>
+                              ToolTip="選んでいる 3Dアイテムの形を、モディファイアとシェイプキーを今の時点の値で掛けた形でエクスポートします。材質の画像はエクスポート先へ写します。"/>
                     <MenuItem Header="glTF バイナリ（.glb）…"
                               Command="{Binding ExportGlbCommand}"
-                              ToolTip="選んでいる 3Dアイテムの形を、材質と画像ごと 1 つのファイルに書き出します。Blender などで読めます。"/>
+                              ToolTip="選んでいる 3Dアイテムの形を、材質と画像ごと 1 つのファイルにエクスポートします。Blender などで読めます。"/>
                 </MenuItem>
 
                 <Separator/>
 
-                <MenuItem Header="ローカル軸で動かす"
+                <MenuItem Header="ローカル軸"
                           IsCheckable="True"
                           IsChecked="{Binding UsesLocalSpace}"
                           InputGestureText="{Binding Keys[ToggleLocalSpace]}"
@@ -183,13 +183,62 @@
                           InputGestureText="{Binding Keys[ToggleEditMode]}"
                           ToolTip="3Dアイテムを1つだけ選んでいるとき、その形そのものを編集します。頂点をドラッグすると形が変わります。"/>
 
-                <MenuItem Header="選んだアイテムをくっつける"
+                <MenuItem Header="ポーズモード"
+                          IsCheckable="True"
+                          IsChecked="{Binding IsPosing}"
+                          IsEnabled="{Binding CanPose}"
+                          InputGestureText="{Binding Keys[TogglePoseMode]}"
+                          ToolTip="ボーンのあるアイテムを1つだけ選んでいるとき、ボーンを回したり、手足を引っぱって曲げたりします。3Dモデルは Tab でも入れます。"/>
+
+                <MenuItem Header="ボーン" IsEnabled="{Binding IsPosing}">
+                    <MenuItem Header="回転を戻す"
+                              Command="{Binding ResetBoneTurnCommand}"
+                              InputGestureText="{Binding Keys[ResetBoneTurn]}"/>
+                    <MenuItem Header="移動を戻す"
+                              Command="{Binding ResetBoneMoveCommand}"
+                              InputGestureText="{Binding Keys[ResetBoneMove]}"/>
+                    <MenuItem Header="すべてのボーンを戻す"
+                              Command="{Binding ResetBonesCommand}"/>
+
+                    <Separator/>
+
+                    <MenuItem Header="親のボーンを選択"
+                              Command="{Binding ParentBoneCommand}"
+                              InputGestureText="{Binding Keys[ParentBone]}"/>
+                    <MenuItem Header="子のボーンを選択"
+                              Command="{Binding ChildBoneCommand}"
+                              InputGestureText="{Binding Keys[ChildBone]}"/>
+
+                    <Separator/>
+
+                    <MenuItem Header="全ボーン表示"
+                              IsCheckable="True"
+                              IsChecked="{Binding ShowsAllBones}"
+                              InputGestureText="{Binding Keys[ToggleAllBones]}"
+                              ToolTip="髪やスカートなど、ふだんは隠しているボーンも出します。"/>
+                </MenuItem>
+
+                <MenuItem Header="親" IsEnabled="{Binding HasSelectedItem}">
+                    <MenuItem Header="親を設定"
+                              Command="{Binding ChooseParentCommand}"
+                              InputGestureText="{Binding Keys[ChooseParent]}"
+                              ToolTip="次にクリックしたアイテムかボーンの、移動と回転についていくようにします。"/>
+                    <MenuItem Header="親を解除"
+                              Command="{Binding ClearParentCommand}"
+                              InputGestureText="{Binding Keys[ClearParent]}"
+                              ToolTip="見た目はそのままで、親についていくのをやめます。"/>
+                    <MenuItem Header="親の位置へ移動"
+                              Command="{Binding MoveToParentCommand}"
+                              ToolTip="親にしたアイテムの中心か、ボーンの付け根へ動かします。"/>
+                </MenuItem>
+
+                <MenuItem Header="アイテムを結合"
                           Command="{Binding JoinCommand}"
                           IsEnabled="{Binding HasSelectedItem}"
                           InputGestureText="{Binding Keys[Join]}"
                           ToolTip="選んでいる 3D アイテムの形を、最初に選んだアイテムへまとめて 1 つにします。ほかのアイテムは消えます。面の色は最初のアイテムのものになります。"/>
 
-                <MenuItem Header="選ぶ単位" IsEnabled="{Binding IsEditingMesh}">
+                <MenuItem Header="選択単位" IsEnabled="{Binding IsEditingMesh}">
                     <MenuItem Header="頂点" IsCheckable="True" IsChecked="{Binding EditsVertices}"
                               InputGestureText="{Binding Keys[EditVertices]}"/>
                     <MenuItem Header="辺" IsCheckable="True" IsChecked="{Binding EditsEdges}"
@@ -198,27 +247,31 @@
                               InputGestureText="{Binding Keys[EditFaces]}"/>
                 </MenuItem>
 
-                <MenuItem Header="形をいじる" IsEnabled="{Binding IsEditingMesh}">
-                    <MenuItem Header="押し出す"
-                              Command="{Binding ExtrudeCommand}"
+                <MenuItem Header="メッシュ編集" IsEnabled="{Binding IsEditingMesh}">
+                    <MenuItem Header="押し出し"
+                              Command="{Binding MeshCommand}"
+                              CommandParameter="ExtrudeRegion"
                               InputGestureText="{Binding Keys[Extrude]}"
                               ToolTip="選んでいる面・辺・頂点を引き出し、そのまま動かします。面は面の向きへ動きます。クリックか Enter で決め、右クリックか Esc で押し出しだけを残して止めます。"/>
 
-                    <MenuItem Header="差し込む"
-                              Command="{Binding InsetCommand}"
+                    <MenuItem Header="差し込み"
+                              Command="{Binding MeshCommand}"
+                              CommandParameter="Inset"
                               InputGestureText="{Binding Keys[Inset]}"
                               ToolTip="選んでいる面の内側に、一回り小さい面を作ります。マウスを中心から離すほど幅が広がり、数字を打つと px で決まります。"/>
 
-                    <MenuItem Header="角を削る（ベベル）"
-                              Command="{Binding BevelCommand}"
+                    <MenuItem Header="ベベル"
+                              Command="{Binding MeshCommand}"
+                              CommandParameter="Bevel"
                               InputGestureText="{Binding Keys[Bevel]}"
                               ToolTip="選んでいる面を少し縮めて、辺と角に面を足します。マウスを中心から離すほど大きく削れ、数字を打つと px で決まります。"/>
 
-                    <MenuItem Header="厚みを付ける"
-                              Command="{Binding SolidifyCommand}"
+                    <MenuItem Header="厚み付け"
+                              Command="{Binding MeshCommand}"
+                              CommandParameter="Solidify"
                               ToolTip="ぺらい面の裏に、もう一枚ぶんの面と側面を足して中身のある形にします。厚みはマウスの距離か数字（px、- で内側）で決めます。何も選んでいなければ全体に掛かります。"/>
 
-                    <MenuItem Header="ミラーを足す"
+                    <MenuItem Header="ミラーを追加"
                               Command="{Binding MirrorCommand}"
                               ToolTip="X が 0 のところを境にして左右に写すモディファイアを足します。片側だけ作れば、反対側は自動で付いてきます。設定はアイテムの「モディファイア」欄で変えます。"/>
 
@@ -229,12 +282,12 @@
                               ItemContainerStyle="{StaticResource MeshEntry}"
                               InputGestureText="{Binding Keys[ExtrudeMenu]}"/>
 
-                    <MenuItem Header="消す"
+                    <MenuItem Header="削除"
                               ItemsSource="{Binding MeshMenus[Delete]}"
                               ItemContainerStyle="{StaticResource MeshEntry}"
                               InputGestureText="{Binding Keys[DeleteMenu]}"/>
 
-                    <MenuItem Header="くっつける"
+                    <MenuItem Header="結合"
                               ItemsSource="{Binding MeshMenus[Merge]}"
                               ItemContainerStyle="{StaticResource MeshEntry}"
                               InputGestureText="{Binding Keys[MergeMenu]}"/>
@@ -264,14 +317,14 @@
                               ItemContainerStyle="{StaticResource MeshEntry}"
                               InputGestureText="{Binding Keys[UvMenu]}"/>
 
-                    <MenuItem Header="形を足す"
+                    <MenuItem Header="形を追加"
                               ItemsSource="{Binding MeshMenus[Add]}"
                               ItemContainerStyle="{StaticResource MeshEntry}"
                               InputGestureText="{Binding Keys[AddMenu]}"/>
 
                     <Separator/>
 
-                    <MenuItem Header="切る">
+                    <MenuItem Header="切断">
                         <MenuItem Header="ナイフ"
                                   Command="{Binding MeshCommand}"
                                   CommandParameter="Knife"
@@ -283,12 +336,12 @@
                                   CommandParameter="Bisect"
                                   ToolTip="ドラッグで引いた線を画面の奥へ伸ばした平面で、選んだ面（選んでいなければ全体）を切ります。"/>
 
-                        <MenuItem Header="二等分して片側を消す"
+                        <MenuItem Header="二等分して片側を削除"
                                   Command="{Binding MeshCommand}"
                                   CommandParameter="BisectClear"
                                   ToolTip="二等分したあと、引いた線の左側を消します。右側が残ります。"/>
 
-                        <MenuItem Header="二等分して片側を消し、ふたをする"
+                        <MenuItem Header="二等分して片側を削除（断面を作成）"
                                   Command="{Binding MeshCommand}"
                                   CommandParameter="BisectFill"
                                   ToolTip="二等分して線の左側を消し、切り口に面を張ってふさぎます。"/>
@@ -300,7 +353,7 @@
                               InputGestureText="{Binding Keys[Duplicate]}"
                               ToolTip="選んだところを写し、そのまま動かします。右クリックか Esc で止めると元の場所に重なったまま残ります。"/>
 
-                    <MenuItem Header="別のアイテムに分ける"
+                    <MenuItem Header="別アイテムに分離"
                               Command="{Binding MeshCommand}"
                               CommandParameter="Separate"
                               InputGestureText="{Binding Keys[Separate]}"
@@ -314,14 +367,14 @@
                               InputGestureText="{Binding Keys[ToggleSlide]}"
                               ToolTip="入れている間、ドラッグすると選んだところが隣の辺に沿って滑ります。ループカットの位置をずらすときに使ってください。"/>
 
-                    <MenuItem Header="骨を編集"
+                    <MenuItem Header="ボーンを編集"
                               IsCheckable="True"
                               IsChecked="{Binding EditsBones}"
-                              ToolTip="入れている間は骨の付け根・先・線をドラッグして動かせ、つながった骨は一緒に動きます。"/>
+                              ToolTip="入れている間はボーンの付け根・先・線をドラッグして動かせ、つながったボーンは一緒に動きます。"/>
                 </MenuItem>
 
-                <MenuItem Header="選び方" IsEnabled="{Binding IsEditingMesh}">
-                    <MenuItem Header="つながりを選ぶ"
+                <MenuItem Header="選択方法" IsEnabled="{Binding IsEditingMesh}">
+                    <MenuItem Header="リンク選択"
                               Command="{Binding SelectLinkedCommand}"
                               InputGestureText="{Binding Keys[SelectLinked]}"/>
 
@@ -329,29 +382,29 @@
                               Command="{Binding InvertSelectionCommand}"
                               InputGestureText="{Binding Keys[InvertSelection]}"/>
 
-                    <MenuItem Header="広げる"
+                    <MenuItem Header="選択を拡大"
                               Command="{Binding GrowSelectionCommand}"
                               InputGestureText="{Binding Keys[GrowSelection]}"/>
 
-                    <MenuItem Header="狭める"
+                    <MenuItem Header="選択を縮小"
                               Command="{Binding ShrinkSelectionCommand}"
                               InputGestureText="{Binding Keys[ShrinkSelection]}"/>
 
                     <Separator/>
 
-                    <MenuItem Header="範囲で選ぶ"
+                    <MenuItem Header="範囲選択"
                               Command="{Binding BoxSelectCommand}"
                               InputGestureText="{Binding Keys[BoxSelect]}"
                               ToolTip="次のドラッグで囲んだところを選びます。Shift で足し、Ctrl で外します。左の「選択」の道具のときは、いつでもドラッグで選べます。"/>
 
-                    <MenuItem Header="選択の道具で囲む形" InputGestureText="{Binding Keys[CycleSelectShape]}">
+                    <MenuItem Header="選択範囲の形" InputGestureText="{Binding Keys[CycleSelectShape]}">
                         <MenuItem Header="四角" IsCheckable="True" IsChecked="{Binding SelectsByBox}"/>
                         <MenuItem Header="投げ縄" IsCheckable="True" IsChecked="{Binding SelectsByLasso}"/>
-                        <MenuItem Header="円（なぞって塗る）" IsCheckable="True" IsChecked="{Binding SelectsByCircle}"
+                        <MenuItem Header="円" IsCheckable="True" IsChecked="{Binding SelectsByCircle}"
                                   ToolTip="なぞったところを足していきます。Ctrl で外します。ドラッグ中のホイールで円の大きさを変えます。"/>
                     </MenuItem>
 
-                    <MenuItem Header="透かして選ぶ（X線）"
+                    <MenuItem Header="透過表示（X線）"
                               IsCheckable="True"
                               IsChecked="{Binding IsXRay}"
                               InputGestureText="{Binding Keys[ToggleXRay]}"
@@ -359,22 +412,22 @@
 
                     <Separator/>
 
-                    <MenuItem Header="選んだところを隠す"
+                    <MenuItem Header="選択範囲を非表示"
                               Command="{Binding HideCommand}"
                               InputGestureText="{Binding Keys[HideSelected]}"
                               ToolTip="編集モードの間だけ、選んでいるところを見えなくして選べなくします。動画には影響しません。"/>
 
-                    <MenuItem Header="選んでいないところを隠す"
+                    <MenuItem Header="選択範囲以外を非表示"
                               Command="{Binding HideOthersCommand}"
                               InputGestureText="{Binding Keys[HideOthers]}"/>
 
-                    <MenuItem Header="隠したところを戻す"
+                    <MenuItem Header="すべて再表示"
                               Command="{Binding RevealCommand}"
                               InputGestureText="{Binding Keys[RevealHidden]}"
                               ToolTip="隠していたところをすべて戻し、戻したところを選びます。"/>
                 </MenuItem>
 
-                <MenuItem Header="動かし方" IsEnabled="{Binding IsEditingMesh}">
+                <MenuItem Header="操作設定" IsEnabled="{Binding IsEditingMesh}">
                     <MenuItem Header="回転・拡大の中心" InputGestureText="{Binding Keys[CyclePivot]}">
                         <MenuItem Header="選んだところの中心" IsCheckable="True" IsChecked="{Binding PivotsAtMedian}"/>
                         <MenuItem Header="選んだ範囲の中心" IsCheckable="True" IsChecked="{Binding PivotsAtBounds}"/>
@@ -386,13 +439,13 @@
 
                     <MenuItem Header="3Dカーソル"
                               ToolTip="Shift を押しながら右クリックで、形の表面に置けます。">
-                        <MenuItem Header="カーソルを選んだところへ"
+                        <MenuItem Header="カーソルを選択位置へ移動"
                                   Command="{Binding CursorToSelectedCommand}"
                                   InputGestureText="{Binding Keys[CursorToSelected]}"/>
-                        <MenuItem Header="カーソルを原点へ"
+                        <MenuItem Header="カーソルを原点へ移動"
                                   Command="{Binding CursorToOriginCommand}"
                                   InputGestureText="{Binding Keys[CursorToOrigin]}"/>
-                        <MenuItem Header="選んだところをカーソルへ"
+                        <MenuItem Header="選択位置をカーソルへ移動"
                                   Command="{Binding SelectionToCursorCommand}"/>
                     </MenuItem>
 
@@ -404,25 +457,25 @@
                               InputGestureText="{Binding Keys[ToggleProportional]}"
                               ToolTip="選んだところの周りも、近いほど強く一緒に動きます。動かしている間のホイールか PageUp / PageDown で、効く範囲を変えます。"/>
 
-                    <MenuItem Header="つながっているところだけ"
+                    <MenuItem Header="接続部分のみ"
                               IsCheckable="True"
                               IsChecked="{Binding ConnectsProportional}"
                               InputGestureText="{Binding Keys[ToggleConnected]}"
                               ToolTip="空間の距離ではなく、辺をたどった距離で効き方を決めます。近くにあっても離れた部分は動きません。"/>
 
-                    <MenuItem Header="効き方の減り方" InputGestureText="{Binding Keys[CycleFalloff]}">
+                    <MenuItem Header="減衰の種類" InputGestureText="{Binding Keys[CycleFalloff]}">
                         <MenuItem Header="なめらか" IsCheckable="True" IsChecked="{Binding FallsSmooth}"/>
                         <MenuItem Header="球" IsCheckable="True" IsChecked="{Binding FallsSphere}"/>
                         <MenuItem Header="ルート" IsCheckable="True" IsChecked="{Binding FallsRoot}"/>
                         <MenuItem Header="逆二乗" IsCheckable="True" IsChecked="{Binding FallsInverseSquare}"/>
-                        <MenuItem Header="鋭い" IsCheckable="True" IsChecked="{Binding FallsSharp}"/>
+                        <MenuItem Header="シャープ" IsCheckable="True" IsChecked="{Binding FallsSharp}"/>
                         <MenuItem Header="直線" IsCheckable="True" IsChecked="{Binding FallsLinear}"/>
                         <MenuItem Header="一定" IsCheckable="True" IsChecked="{Binding FallsConstant}"/>
                         <MenuItem Header="ランダム" IsCheckable="True" IsChecked="{Binding FallsRandom}"/>
                     </MenuItem>
                 </MenuItem>
 
-                <MenuItem Header="メッシュの編集を捨てる"
+                <MenuItem Header="メッシュ編集を破棄"
                           Command="{Binding ResetMeshCommand}"
                           IsEnabled="{Binding CanEditMesh}"
                           ToolTip="編集した形を捨てて、選んでいる「形」のもとの姿に戻します。"/>
@@ -466,12 +519,12 @@
 
                 <Separator/>
 
-                <MenuItem Header="選んだものを注目"
+                <MenuItem Header="選択範囲を注目"
                           Command="{Binding FocusSelectedCommand}"
                           InputGestureText="{Binding Keys[FocusSelected]}"
                           ToolTip="選んでいるアイテムが画面に収まるまで寄ります。以後の回り込みも、そのアイテムを中心に効きます。"/>
 
-                <MenuItem Header="全体を見渡す"
+                <MenuItem Header="全体表示"
                           Command="{Binding ViewAllCommand}"
                           InputGestureText="{Binding Keys[ViewAll]}"
                           ToolTip="いま出ているものが全部入るまで引きます。"/>
@@ -483,13 +536,13 @@
 
                 <Separator/>
 
-                <MenuItem Header="決まった向きから">
-                    <MenuItem Header="前から" Command="{Binding ViewFromCommand}" CommandParameter="Front" InputGestureText="{Binding Keys[ViewFront]}"/>
-                    <MenuItem Header="後ろから" Command="{Binding ViewFromCommand}" CommandParameter="Back" InputGestureText="{Binding Keys[ViewBack]}"/>
-                    <MenuItem Header="右から" Command="{Binding ViewFromCommand}" CommandParameter="Right" InputGestureText="{Binding Keys[ViewRight]}"/>
-                    <MenuItem Header="左から" Command="{Binding ViewFromCommand}" CommandParameter="Left" InputGestureText="{Binding Keys[ViewLeft]}"/>
-                    <MenuItem Header="上から" Command="{Binding ViewFromCommand}" CommandParameter="Top" InputGestureText="{Binding Keys[ViewTop]}"/>
-                    <MenuItem Header="下から" Command="{Binding ViewFromCommand}" CommandParameter="Bottom" InputGestureText="{Binding Keys[ViewBottom]}"/>
+                <MenuItem Header="固定視点">
+                    <MenuItem Header="前" Command="{Binding ViewFromCommand}" CommandParameter="Front" InputGestureText="{Binding Keys[ViewFront]}"/>
+                    <MenuItem Header="後ろ" Command="{Binding ViewFromCommand}" CommandParameter="Back" InputGestureText="{Binding Keys[ViewBack]}"/>
+                    <MenuItem Header="右" Command="{Binding ViewFromCommand}" CommandParameter="Right" InputGestureText="{Binding Keys[ViewRight]}"/>
+                    <MenuItem Header="左" Command="{Binding ViewFromCommand}" CommandParameter="Left" InputGestureText="{Binding Keys[ViewLeft]}"/>
+                    <MenuItem Header="上" Command="{Binding ViewFromCommand}" CommandParameter="Top" InputGestureText="{Binding Keys[ViewTop]}"/>
+                    <MenuItem Header="下" Command="{Binding ViewFromCommand}" CommandParameter="Bottom" InputGestureText="{Binding Keys[ViewBottom]}"/>
                 </MenuItem>
             </MenuItem>
         </Menu>
@@ -546,15 +599,91 @@
                               HorizontalScrollBarVisibility="Disabled"
                               Focusable="False">
                     <StackPanel DataContext="{Binding Sidebar}" Margin="4,8,8,8">
-                        <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource VisibleWhenTrue}}">
-                            <StackPanel Margin="0,0,0,8">
-                                <TextBlock Text="基本" Style="{StaticResource SideHeader}"/>
+                        <StackPanel Visibility="{Binding ShowsItem, Converter={StaticResource VisibleWhenTrue}}">
+                            <StackPanel DataContext="{Binding Item}">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource SideHeader}" TextTrimming="CharacterEllipsis"/>
+                                <ItemsControl ItemsSource="{Binding Fields}" IsEnabled="{Binding CanEdit}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="80"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Label Content="{Binding Name}" Style="{StaticResource SideLabel}"/>
+                                                <c:TextBoxSlider Grid.Column="1" Value="{Binding Value, Mode=TwoWay}" Unit="{Binding Unit, Mode=OneWay}" StringFormat="F1" Delta="0.1" Min="{Binding Smallest, Mode=OneWay}" Max="{Binding Largest, Mode=OneWay}" DefaultMin="{Binding Low, Mode=OneWay}" DefaultMax="{Binding High, Mode=OneWay}" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding ShowsBone, Converter={StaticResource VisibleWhenTrue}}">
+                            <StackPanel DataContext="{Binding Bone}">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource SideHeader}" TextTrimming="CharacterEllipsis"/>
                                 <Grid Margin="0,0,0,2">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="80"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="カーソル X" Style="{StaticResource SideLabel}"/>
+                                    <Label Content="回転X" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding TurnX, Mode=TwoWay}" Unit="°" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-180" DefaultMax="180" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="回転Y" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding TurnY, Mode=TwoWay}" Unit="°" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-180" DefaultMax="180" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="回転Z" Style="{StaticResource SideLabel}"/>
+                                    <c:TextBoxSlider Grid.Column="1" Value="{Binding TurnZ, Mode=TwoWay}" Unit="°" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-180" DefaultMax="180" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                </Grid>
+                                <StackPanel Visibility="{Binding CanMove, Converter={StaticResource VisibleWhenTrue}}">
+                                    <Grid Margin="0,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Label Content="移動X" Style="{StaticResource SideLabel}"/>
+                                        <c:TextBoxSlider Grid.Column="1" Value="{Binding MoveX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-100" DefaultMax="100" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Label Content="移動Y" Style="{StaticResource SideLabel}"/>
+                                        <c:TextBoxSlider Grid.Column="1" Value="{Binding MoveY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-100" DefaultMax="100" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Label Content="移動Z" Style="{StaticResource SideLabel}"/>
+                                        <c:TextBoxSlider Grid.Column="1" Value="{Binding MoveZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-100" DefaultMax="100" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding ShowsMesh, Converter={StaticResource VisibleWhenTrue}}">
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="3Dカーソル" Style="{StaticResource SideHeader}"/>
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="カーソルX" Style="{StaticResource SideLabel}"/>
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorX, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
                                 </Grid>
                                 <Grid Margin="0,0,0,2">
@@ -562,7 +691,7 @@
                                         <ColumnDefinition Width="80"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="カーソル Y" Style="{StaticResource SideLabel}"/>
+                                    <Label Content="カーソルY" Style="{StaticResource SideLabel}"/>
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorY, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
                                 </Grid>
                                 <Grid Margin="0,0,0,2">
@@ -570,14 +699,13 @@
                                         <ColumnDefinition Width="80"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="カーソル Z" Style="{StaticResource SideLabel}"/>
+                                    <Label Content="カーソルZ" Style="{StaticResource SideLabel}"/>
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding CursorZ, Mode=TwoWay}" Unit="px" StringFormat="F1" Delta="0.1" Min="-100000" Max="100000" DefaultMin="-1000" DefaultMax="1000" BeginEdit="Sidebar_Edit" EndEdit="Sidebar_Edit"/>
                                 </Grid>
                             </StackPanel>
 
-                            <TextBlock Text="メッシュ" Style="{StaticResource SideHeader}"/>
-
                             <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
+                                <TextBlock Text="メッシュ" Style="{StaticResource SideHeader}"/>
                         <Grid Margin="0,0,0,2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="80"/>
@@ -650,15 +778,28 @@
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding HasHidden, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
-                                <TextBlock Text="隠しているもの" Style="{StaticResource SideHeader}"/>
+                                <TextBlock Text="非表示" Style="{StaticResource SideHeader}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding HiddenText}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                    <Button Grid.Column="1" Content="すべて表示" Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                    <Button Grid.Column="1" Content="すべて再表示" Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                 </Grid>
+                            </StackPanel>
+
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding ShowsPaint, Converter={StaticResource VisibleWhenTrue}}">
+                            <StackPanel Visibility="{Binding HasMaterials, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
+                                <TextBlock Text="材質" Style="{StaticResource SideHeader}"/>
+                                <ComboBox VerticalContentAlignment="Center" Margin="0,0,0,2" ItemsSource="{Binding Materials}" SelectedIndex="{Binding MaterialIndex}"/>
+                                <UniformGrid Columns="3">
+                                    <Button Content="割り当て" ToolTip="選んだ面をこの材質で塗ります" Command="{Binding AssignMaterialCommand}"/>
+                                    <Button Content="選択" ToolTip="この材質の面を選びます" Command="{Binding SelectMaterialCommand}"/>
+                                    <Button Content="選択解除" ToolTip="この材質の面を選択から外します" Command="{Binding DeselectMaterialCommand}"/>
+                                </UniformGrid>
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding IsUv, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
@@ -689,23 +830,15 @@
                                     <Button Content="球で投影" Command="{Binding DataContext.MeshCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="SphereProject"/>
                                     <Button Content="ビューから投影" Command="{Binding DataContext.MeshCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="ViewProject"/>
                                     <Button Content="リセット" Command="{Binding DataContext.MeshCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="ResetUvs"/>
-                                    <Button Content="島を並べる" Command="{Binding DataContext.MeshCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="PackIslands"/>
+                                    <Button Content="島を整列" Command="{Binding DataContext.MeshCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="PackIslands"/>
                                 </UniformGrid>
                             </StackPanel>
+                        </StackPanel>
 
+                        <StackPanel Visibility="{Binding ShowsDeform, Converter={StaticResource VisibleWhenTrue}}">
                             <StackPanel Visibility="{Binding HasShapeKeys, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
                                 <TextBlock Text="シェイプキー" Style="{StaticResource SideHeader}"/>
                                 <ComboBox VerticalContentAlignment="Center" ItemsSource="{Binding ShapeKeys}" SelectedIndex="{Binding ShapeKeyIndex}" ToolTip="編集する形で、「基準」以外を選ぶと動かした量がそのキーの形として覚えられます"/>
-                            </StackPanel>
-
-                            <StackPanel Visibility="{Binding HasMaterials, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
-                                <TextBlock Text="材質" Style="{StaticResource SideHeader}"/>
-                                <ComboBox VerticalContentAlignment="Center" Margin="0,0,0,2" ItemsSource="{Binding Materials}" SelectedIndex="{Binding MaterialIndex}"/>
-                                <UniformGrid Columns="3">
-                                    <Button Content="割り当て" ToolTip="選んだ面をこの材質で塗ります" Command="{Binding AssignMaterialCommand}"/>
-                                    <Button Content="選ぶ" ToolTip="この材質の面を選びます" Command="{Binding SelectMaterialCommand}"/>
-                                    <Button Content="外す" ToolTip="この材質の面を選びから外します" Command="{Binding DeselectMaterialCommand}"/>
-                                </UniformGrid>
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding HasBones, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,0,8">
@@ -716,7 +849,7 @@
                                         <ColumnDefinition Width="80"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="つき具合" Style="{StaticResource SideLabel}"/>
+                                    <Label Content="ウエイト値" Style="{StaticResource SideLabel}"/>
                                     <c:TextBoxSlider Grid.Column="1" Value="{Binding Weight, Mode=TwoWay}" Unit="%" StringFormat="F0" Delta="1" Min="0" Max="100" DefaultMin="0" DefaultMax="100"/>
                                 </Grid>
                                 <Grid Margin="0,0,0,2">
@@ -724,28 +857,27 @@
                                         <ColumnDefinition Width="80"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="色で見る" Style="{StaticResource SideLabel}"/>
-                                    <c:ToggleSlider Grid.Column="1" Value="{Binding ShowsWeights, Mode=TwoWay}" ToolTip="この骨についていく強さを、青（0%）から赤（100%）の色で面に重ねて出します"/>
+                                    <Label Content="カラー表示" Style="{StaticResource SideLabel}"/>
+                                    <c:ToggleSlider Grid.Column="1" Value="{Binding ShowsWeights, Mode=TwoWay}" ToolTip="このボーンについていく強さを、青（0%）から赤（100%）の色で面に重ねて出します"/>
                                 </Grid>
                                 <UniformGrid Columns="4">
-                                    <Button Height="26" ToolTip="ウエイトを追加：骨の位置から、すべての頂点のウエイトを自動で付け直します" Command="{Binding AutoWeightCommand}">
+                                    <Button Height="26" ToolTip="ウエイトを追加：ボーンの位置から、すべての頂点のウエイトを自動で付け直します" Command="{Binding AutoWeightCommand}">
                                         <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.AutoFix}}"/>
                                     </Button>
-                                    <Button Height="26" ToolTip="割り当て：選んだ頂点が、この骨にこのつき具合でついていくようにします" Command="{Binding AssignWeightCommand}">
+                                    <Button Height="26" ToolTip="割り当て：選んだ頂点が、このボーンにこのウエイト値でついていくようにします" Command="{Binding AssignWeightCommand}">
                                         <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Brush}}"/>
                                     </Button>
-                                    <Button Height="26" ToolTip="選ぶ：この骨についていく頂点を選びます" Command="{Binding SelectWeightCommand}">
+                                    <Button Height="26" ToolTip="選択：このボーンについていく頂点を選びます" Command="{Binding SelectWeightCommand}">
                                         <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.SelectDrag}}"/>
                                     </Button>
-                                    <Button Height="26" ToolTip="外す：選んだ頂点を、この骨についていかないようにします" Command="{Binding RemoveWeightCommand}">
+                                    <Button Height="26" ToolTip="割り当て解除：選んだ頂点を、このボーンについていかないようにします" Command="{Binding RemoveWeightCommand}">
                                         <Path Style="{StaticResource SideIcon}" Data="{DynamicResource {x:Static icons:GeometryKeys.Eraser}}"/>
                                     </Button>
                                 </UniformGrid>
                             </StackPanel>
-
                         </StackPanel>
 
-                        <TextBlock Visibility="{Binding IsIdle, Converter={StaticResource VisibleWhenTrue}}" Text="編集モードに入るとパラメーターが表示されます" TextWrapping="Wrap" Foreground="#FFB0B0B0" Margin="6,0,0,0"/>
+                        <TextBlock Visibility="{Binding IsIdle, Converter={StaticResource VisibleWhenTrue}}" Text="{Binding IdleText}" TextWrapping="Wrap" Foreground="#FFB0B0B0" Margin="6,0,0,0"/>
                     </StackPanel>
                 </ScrollViewer>
                 </Border>

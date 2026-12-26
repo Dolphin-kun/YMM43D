@@ -57,18 +57,9 @@ namespace YMM43D.Graphics.Models
 
             disposer.Collect(vertexBuffer);
 
-            var textures = new ID3D11ShaderResourceView?[source.Images.Length];
-
-            for (var i = 0; i < textures.Length; i++)
-                textures[i] = CreateTexture(device, context, source.Images[i]);
-
-            var replaced = new ID3D11ShaderResourceView?[source.Materials.Length];
-
-            for (var i = 0; i < replaced.Length && i < Replacements.Count; i++)
-            {
-                if (Replacements[i] is { } image)
-                    replaced[i] = CreateTexture(device, context, image);
-            }
+            var shared = SharedTextures.For(device);
+            var textures = Array.ConvertAll(source.Images, Take);
+            var replaced = Replacements.Take(source.Materials.Length).Select(image => image is null ? null : Take(image)).ToArray();
 
             var parts = new List<(IMesh, ModelTextures, ModelPart)>();
 
@@ -78,25 +69,37 @@ namespace YMM43D.Graphics.Models
                 var mesh = new PartMesh(vertexBuffer, D3D11Buffers.Create(device, indices, BindFlags.IndexBuffer), indices.Length, source.IsDeformed);
                 disposer.Collect(mesh);
 
-                var texture = part.Material >= 0 && part.Material < replaced.Length ? replaced[part.Material] : null;
+                var texture = At(replaced, part.Material) ?? At(textures, part.Image);
                 var surface = part.Surface;
 
                 parts.Add((
                     mesh,
                     new ModelTextures(
-                        texture ?? At(textures, part.Image),
-                        At(textures, surface.BumpImage),
-                        At(textures, surface.GlowImage),
-                        At(textures, surface.FeelImage),
-                        At(textures, surface.ShadeImage)),
+                        texture?.View,
+                        At(textures, surface.BumpImage)?.View,
+                        At(textures, surface.GlowImage)?.View,
+                        At(textures, surface.FeelImage)?.View,
+                        At(textures, surface.ShadeImage)?.View,
+                        At(textures, surface.SphereImage)?.View,
+                        texture?.IsFaint ?? false),
                     part));
             }
 
             Parts = parts;
+
+            SharedTextures.Texture? Take(ModelImage image)
+            {
+                var taken = shared.Take(context, image);
+
+                if (taken is not null)
+                    disposer.Collect(taken);
+
+                return taken;
+            }
         }
 
-        private static ID3D11ShaderResourceView? At(ID3D11ShaderResourceView?[] views, int index)
-            => index >= 0 && index < views.Length ? views[index] : null;
+        private static SharedTextures.Texture? At(SharedTextures.Texture?[] textures, int index)
+            => index >= 0 && index < textures.Length ? textures[index] : null;
 
         private static SkinnedVertex[] Skinned(Vertex[] vertices, ModelData source)
         {
@@ -110,17 +113,6 @@ namespace YMM43D.Graphics.Models
             }
 
             return skinned;
-        }
-
-        private ID3D11ShaderResourceView? CreateTexture(ID3D11Device device, ID3D11DeviceContext context, ModelImage image)
-        {
-            if (ModelTexture.Create(device, context, image) is not { } made)
-                return null;
-
-            disposer.Collect(made.Texture);
-            disposer.Collect(made.View);
-
-            return made.View;
         }
 
         public void Dispose() => disposer.Dispose();

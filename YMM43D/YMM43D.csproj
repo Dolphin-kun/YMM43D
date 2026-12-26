@@ -7,7 +7,7 @@
 		<UseWPF>true</UseWPF>
 		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-		<Version>3.2.0</Version>
+		<Version>3.3.0</Version>
 
 		<RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</RepoRoot>
 		<PathMap>$(RepoRoot)=.</PathMap>
@@ -15,8 +15,41 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="Shaders\**\*.hlsl" />
-		<EmbeddedResource Include="Shaders\**\*.hlsli" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DeformDepth.cso" Link="Shaders\DeformDepth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DeformPixel.cso" Link="Shaders\DeformPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DeformSolidDepth.cso" Link="Shaders\DeformSolidDepth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DeformSolidPixel.cso" Link="Shaders\DeformSolidPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DotPixel.cso" Link="Shaders\DotPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\DotVertex.cso" Link="Shaders\DotVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\FocusCombine.cso" Link="Shaders\FocusCombine.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\FocusDilate.cso" Link="Shaders\FocusDilate.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\FocusGather.cso" Link="Shaders\FocusGather.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\FocusPrepare.cso" Link="Shaders\FocusPrepare.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\FocusTiles.cso" Link="Shaders\FocusTiles.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\GridPixel.cso" Link="Shaders\GridPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\GridVertex.cso" Link="Shaders\GridVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\MeshDistanceFieldAccumulate.cso" Link="Shaders\MeshDistanceFieldAccumulate.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\MeshDistanceFieldBound.cso" Link="Shaders\MeshDistanceFieldBound.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\MeshDistanceFieldResolve.cso" Link="Shaders\MeshDistanceFieldResolve.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ModelMaterialDepth.cso" Link="Shaders\ModelMaterialDepth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ModelMaterialPixel.cso" Link="Shaders\ModelMaterialPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ModelMaterialVertex.cso" Link="Shaders\ModelMaterialVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\OcclusionGather.cso" Link="Shaders\OcclusionGather.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\OcclusionSmooth.cso" Link="Shaders\OcclusionSmooth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\OcclusionVertex.cso" Link="Shaders\OcclusionVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ScreenVertex.cso" Link="Shaders\ScreenVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\SkinnedModelMaterialVertex.cso" Link="Shaders\SkinnedModelMaterialVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\SkyPixel.cso" Link="Shaders\SkyPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\SkyVertex.cso" Link="Shaders\SkyVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\StandardVertex.cso" Link="Shaders\StandardVertex.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\TextureMaterialDepth.cso" Link="Shaders\TextureMaterialDepth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\TextureMaterialPixel.cso" Link="Shaders\TextureMaterialPixel.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ToneFinish.cso" Link="Shaders\ToneFinish.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\TonePick.cso" Link="Shaders\TonePick.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ToneShrink.cso" Link="Shaders\ToneShrink.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\ToneSpread.cso" Link="Shaders\ToneSpread.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\VertexColorMaterialDepth.cso" Link="Shaders\VertexColorMaterialDepth.cso" />
+		<EmbeddedResource Include="..\YMM43D.Shader\bin\VertexColorMaterialPixel.cso" Link="Shaders\VertexColorMaterialPixel.cso" />
 	</ItemGroup>
 
 	<ItemGroup>

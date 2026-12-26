@@ -5,7 +5,6 @@ using YMM43D.Plugin;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
-using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Effects;
 
@@ -46,7 +45,7 @@ namespace YMM43D.Project.Effects.Flat3D
 
         public bool ShowsGloss => !IsUnlit && !StaysFlat;
 
-        [Display(GroupName = Group, Name = "奥を隠す", Description = "板に奥行きを持たせ、後ろにあるものを隠します")]
+        [Display(GroupName = Group, Name = "奥行き判定", Description = "板に奥行きを持たせ、後ろにあるものを隠します")]
         [ToggleSlider]
         [ShowPropertyEditorWhen(nameof(StaysFlat), false)]
         public bool WritesDepth { get; set => Set(ref field, value); }
@@ -70,8 +69,6 @@ namespace YMM43D.Project.Effects.Flat3D
 
         public override IVideoEffectProcessor CreateVideoEffect(IGraphicsDevicesAndContext devices) => AttachProcessor(new Flat3DProcessor(this, devices));
 
-        protected override IEnumerable<IAnimatable> GetAnimatables() => [RotationX, RotationY, RotationZ, Gloss, GlossSharpness, CameraSyncAnimation];
-
-        public override IEnumerable<string> CreateExoVideoFilters(int keyFrameIndex, ExoOutputDescription exoOutputDescription) => [];
+        protected override IEnumerable<IAnimatable> GetAnimatables() => [.. base.GetAnimatables(), RotationX, RotationY, RotationZ, Gloss, GlossSharpness];
     }
 }

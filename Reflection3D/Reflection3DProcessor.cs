@@ -48,7 +48,6 @@ namespace Reflection3D
                 found.Local * item.World,
                 found.Mask,
                 item.Opacity,
-                item.IsAlwaysOnTop,
                 look,
                 [this, effect, GroupMemberSolid]);
         }

@@ -27,7 +27,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 field = wanted;
                 jointDrag = null;
                 OnPropertyChanged(nameof(EditsBones));
-                TouchHint();
+                RequestRender();
             }
         }
 
@@ -48,7 +48,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 if (renderer.ToScreen(bone.Position) is not { } head || renderer.ToScreen(bone.Tail) is not { } tail)
                     continue;
 
-                foreach (var (distance, kind) in new[] { (Vector2.Distance(screen, head), JointPart.Head), (Vector2.Distance(screen, tail), JointPart.Tail), (Along(screen, head, tail) + JointReach / 2f, JointPart.Whole) })
+                foreach (var (distance, kind) in new[] { (Vector2.Distance(screen, head), JointPart.Head), (Vector2.Distance(screen, tail), JointPart.Tail), (ScreenGeometry.DistanceToSegment(screen, head, tail) + JointReach / 2f, JointPart.Whole) })
                 {
                     if (distance >= nearest)
                         continue;
@@ -72,6 +72,7 @@ namespace YMM43D.PreviewTool.ViewModels
                 _ => (grabbed.Position + grabbed.Tail) / 2f,
             };
 
+            ChooseBone(found);
             SeparateHistory();
             jointDrag = new JointDrag(Connected(bones, start, found, part), start, plane, freeCamera.State.Forward);
 
@@ -157,15 +158,6 @@ namespace YMM43D.PreviewTool.ViewModels
             }
 
             return [.. moved];
-        }
-
-        private static float Along(Vector2 point, Vector2 from, Vector2 to)
-        {
-            var span = to - from;
-            var length = span.LengthSquared();
-            var at = length > 1e-6f ? Math.Clamp(Vector2.Dot(point - from, span) / length, 0f, 1f) : 0f;
-
-            return Vector2.Distance(point, from + span * at);
         }
 
         private enum JointPart

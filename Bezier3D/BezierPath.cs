@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Bezier3D
@@ -23,7 +24,7 @@ namespace Bezier3D
 
             foreach (var part in pattern.Split([',', ' ', '、'], StringSplitOptions.RemoveEmptyEntries))
             {
-                if (float.TryParse(part, out var value) && float.IsFinite(value) && value >= 0f)
+                if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && float.IsFinite(value) && value >= 0f)
                     found.Add(value);
             }
 

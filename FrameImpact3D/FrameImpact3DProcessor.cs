@@ -78,7 +78,7 @@ namespace FrameImpact3D
                 return;
             }
 
-            var camera = ImpactCamera.From(render.View);
+            var camera = ImpactCamera.From(render.MainView);
             var anchor = ImpactAnchor.From(Anchor(item), effect.GetCenter(time));
             var aim = ImpactAim.From(effect, time, anchor, camera);
             var shaken = found.IsStriking ? Shaken(item, ShakeOffset(time, found, anchor, aim, camera)) : item;
@@ -88,7 +88,7 @@ namespace FrameImpact3D
             if (render.IsShadowPass || item.DepthOnly || !leadsGroup || !found.IsStriking)
                 return;
 
-            shared.Impact.Draw(render, effect, time, found, anchor, aim, item.Opacity, item.IsAlwaysOnTop);
+            shared.Impact.Draw(render, effect, time, found, anchor, aim, item.Opacity);
         }
 
         protected override WorldBounds GetLocalBounds(in FrameContext itemTime)
@@ -168,16 +168,7 @@ namespace FrameImpact3D
             return hash / (float)uint.MaxValue * 2f - 1f;
         }
 
-        private static DrawContext3D Shaken(DrawContext3D item, Vector3 offset) => offset == Vector3.Zero ? item : new DrawContext3D
-        {
-            World = item.World * Matrix4x4.CreateTranslation(offset),
-            Opacity = item.Opacity,
-            Blend = item.Blend,
-            IsAlwaysOnTop = item.IsAlwaysOnTop,
-            DepthOnly = item.DepthOnly,
-            Time = item.Time,
-            Texture = item.Texture,
-        };
+        private static DrawContext3D Shaken(DrawContext3D item, Vector3 offset) => offset == Vector3.Zero ? item : item with { World = item.World * Matrix4x4.CreateTranslation(offset) };
 
         private void DrawStyled(in Render3DContext render, DrawContext3D item, ImpactResources shared, ImpactFrameLook? look, Vector3 center)
         {
@@ -197,7 +188,7 @@ namespace FrameImpact3D
             }
             finally
             {
-                shared.Frame.End(render, target, frame, center, item.IsAlwaysOnTop);
+                shared.Frame.End(render, target, frame, center);
             }
         }
 

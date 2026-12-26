@@ -1,6 +1,6 @@
 using System.Numerics;
 using YMM43D.Commons;
-using YMM43D.Plugin;
+using YMM43D.Plugin.Deform;
 using YukkuriMovieMaker.Commons;
 
 namespace Curve3D
@@ -9,7 +9,7 @@ namespace Curve3D
     {
         private readonly Curve3DEffect effect = effect;
 
-        protected override string ShaderName => "Curve.hlsl";
+        protected override string ShaderName => "Curve";
 
         protected override bool IsUnlit => effect.IsUnlit;
 

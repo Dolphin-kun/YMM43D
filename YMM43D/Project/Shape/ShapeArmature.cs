@@ -1,8 +1,6 @@
 using System.Numerics;
-using YMM43D.Commons;
 using YMM43D.Graphics.Meshes;
 using YMM43D.Graphics.Models;
-using YMM43D.Project.Model;
 
 namespace YMM43D.Project.Shape
 {
@@ -27,14 +25,14 @@ namespace YMM43D.Project.Shape
                 var parent = ParentOf(bones, i);
                 var local = parent >= 0 && Matrix4x4.Invert(rest[parent], out var back) ? rest[i] * back : rest[i];
 
-                made[i] = new ModelBone(bones[i].Name, parent, local, Matrix4x4.Invert(rest[i], out var inverse) ? inverse : Matrix4x4.Identity);
+                made[i] = new ModelBone(bones[i].Name, parent, local, Matrix4x4.Invert(rest[i], out var inverse) ? inverse : Matrix4x4.Identity)
+                {
+                    Tail = new Vector3(0f, Vector3.Distance(bones[i].Head, bones[i].Tail), 0f),
+                };
             }
 
             return new ModelData([], [], [], [], [], made);
         }
-
-        public static Matrix4x4[] Skin(ModelData model, IReadOnlyList<ModelBonePose> poses, in FrameContext time)
-            => ModelPose.Skin(model, BonePoses.Apply(model, poses, time, null));
 
         public static float[][] AutoWeights(MeshTopology mesh, IReadOnlyList<ShapeBone> bones)
         {
@@ -150,7 +148,7 @@ namespace YMM43D.Project.Shape
             return MathF.Sqrt(outside * outside + sideways * sideways);
         }
 
-        private static int ParentOf(IReadOnlyList<ShapeBone> bones, int index)
+        public static int ParentOf(IReadOnlyList<ShapeBone> bones, int index)
         {
             var name = bones[index].Parent;
 

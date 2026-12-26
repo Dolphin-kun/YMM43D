@@ -1,6 +1,6 @@
 using System.Numerics;
 using YMM43D.Commons;
-using YMM43D.Plugin;
+using YMM43D.Plugin.Deform;
 using YukkuriMovieMaker.Commons;
 
 namespace Shatter3D
@@ -14,7 +14,7 @@ namespace Shatter3D
 
         private readonly Shatter3DEffect effect = effect;
 
-        protected override string ShaderName => "Shatter.hlsl";
+        protected override string ShaderName => "Shatter";
 
         protected override bool IsUnlit => effect.IsUnlit;
 

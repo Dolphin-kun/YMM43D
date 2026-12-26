@@ -1,12 +1,9 @@
-using System.Numerics;
 using YMM43D.Graphics.Meshes;
 
 namespace YMM43D.PreviewTool
 {
     internal sealed class MeshSelection
     {
-        private const float Weld = 1e-4f;
-
         private readonly HashSet<int> vertices = [];
         private readonly HashSet<int> edges = [];
         private readonly HashSet<int> faces = [];
@@ -497,7 +494,7 @@ namespace YMM43D.PreviewTool
 
         private void RemapHidden(MeshTopology previous, MeshTopology current) => RemapHidden(previous, current, PlacesOf(current));
 
-        private void RemapHidden(MeshTopology previous, MeshTopology current, Dictionary<(long, long, long), int> places)
+        private void RemapHidden(MeshTopology previous, MeshTopology current, Dictionary<PointKey, int> places)
         {
             HiddenRevision++;
 
@@ -521,7 +518,7 @@ namespace YMM43D.PreviewTool
             hiddenEdges.UnionWith(shownEdges);
             hiddenFaces.Clear();
 
-            for (var f = 0; f < current.Faces.Length; f++)
+            for (var f = 0; faceKeys.Count > 0 && f < current.Faces.Length; f++)
             {
                 if (faceKeys.Contains(FaceKey(current.Faces[f])))
                     hiddenFaces.Add(f);
@@ -532,20 +529,17 @@ namespace YMM43D.PreviewTool
 
         private static string FaceKey(IEnumerable<int> corners) => string.Join(',', corners.Order());
 
-        private static Dictionary<(long, long, long), int> PlacesOf(MeshTopology current)
+        private static Dictionary<PointKey, int> PlacesOf(MeshTopology current)
         {
-            var places = new Dictionary<(long, long, long), int>();
+            var places = new Dictionary<PointKey, int>();
 
             for (var i = 0; i < current.Points.Length; i++)
-                places.TryAdd(KeyOf(current.Points[i]), i);
+                places.TryAdd(PointKey.Of(current.Points[i]), i);
 
             return places;
         }
 
-        private static int Find(Dictionary<(long, long, long), int> places, MeshTopology previous, int vertex)
-            => vertex >= 0 && vertex < previous.Points.Length && places.TryGetValue(KeyOf(previous.Points[vertex]), out var found) ? found : -1;
-
-        private static (long, long, long) KeyOf(in Vector3 point)
-            => ((long)MathF.Round(point.X / Weld), (long)MathF.Round(point.Y / Weld), (long)MathF.Round(point.Z / Weld));
+        private static int Find(Dictionary<PointKey, int> places, MeshTopology previous, int vertex)
+            => vertex >= 0 && vertex < previous.Points.Length && places.TryGetValue(PointKey.Of(previous.Points[vertex]), out var found) ? found : -1;
     }
 }

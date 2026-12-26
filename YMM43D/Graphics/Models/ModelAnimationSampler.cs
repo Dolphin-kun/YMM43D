@@ -19,7 +19,7 @@ namespace YMM43D.Graphics.Models
                 if (track.Kind == ModelTrackKind.Weight)
                 {
                     if (weights is not null && track.Morph >= 0 && track.Morph < weights.Length)
-                        weights[track.Morph] = Value(track, seconds, 1)[0];
+                        weights[track.Morph] = Value(track, seconds);
 
                     continue;
                 }
@@ -55,9 +55,9 @@ namespace YMM43D.Graphics.Models
 
         private static Vector3 Vector(ModelTrack track, float seconds)
         {
-            var value = Value(track, seconds, 3);
+            var (first, second, blend) = Place(track, seconds, 3);
 
-            return new Vector3(value[0], value[1], value[2]);
+            return Vector3.Lerp(new Vector3(track.Values.AsSpan(first)), new Vector3(track.Values.AsSpan(second)), blend);
         }
 
         private static Quaternion Turn(ModelTrack track, float seconds)
@@ -72,20 +72,11 @@ namespace YMM43D.Graphics.Models
 
         private static Quaternion Read(float[] values, int at) => new(values[at], values[at + 1], values[at + 2], values[at + 3]);
 
-        private static float[] Value(ModelTrack track, float seconds, int width)
+        private static float Value(ModelTrack track, float seconds)
         {
-            var (first, second, blend) = Place(track, seconds, width);
-            var made = new float[width];
+            var (first, second, blend) = Place(track, seconds, 1);
 
-            for (var i = 0; i < width; i++)
-            {
-                var a = track.Values[first + i];
-                var b = track.Values[second + i];
-
-                made[i] = a + (b - a) * blend;
-            }
-
-            return made;
+            return float.Lerp(track.Values[first], track.Values[second], blend);
         }
 
         private static (int First, int Second, float Blend) Place(ModelTrack track, float seconds, int width)

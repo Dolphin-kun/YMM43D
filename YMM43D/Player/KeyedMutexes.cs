@@ -2,23 +2,20 @@
 
 namespace YMM43D.Player
 {
-    internal static class KeyedMutexes
+    internal static unsafe class KeyedMutexes
     {
         public const ulong WriteKey = 0;
         public const ulong ReadKey = 1;
-        private const int SyncTimeoutMs = 500;
+
+        private const int AcquireSyncSlot = 8;
+        private const uint SyncTimeoutMs = 500;
 
         public static bool TryAcquire(IDXGIKeyedMutex mutex, ulong key)
         {
-            try
-            {
-                mutex.AcquireSync(key, SyncTimeoutMs);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            var pointer = mutex.NativePointer;
+            var acquire = (delegate* unmanaged[Stdcall]<nint, ulong, uint, int>)(*(nint**)pointer)[AcquireSyncSlot];
+
+            return acquire(pointer, key, SyncTimeoutMs) == 0;
         }
     }
 }

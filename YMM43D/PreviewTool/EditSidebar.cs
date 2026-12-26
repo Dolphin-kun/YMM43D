@@ -1,4 +1,5 @@
 using System.Numerics;
+using YMM43D.PreviewTool.Posing;
 using YukkuriMovieMaker.Commons;
 
 namespace YMM43D.PreviewTool
@@ -8,6 +9,12 @@ namespace YMM43D.PreviewTool
         private Vector3 center;
         private Vector3 cursor;
         private double radius;
+        private readonly Dictionary<PreviewContext, SidebarPage> chosen = new()
+        {
+            [PreviewContext.Object] = SidebarPage.Item,
+            [PreviewContext.Pose] = SidebarPage.Bone,
+            [PreviewContext.Edit] = SidebarPage.Mesh,
+        };
 
         public event Action<Vector3>? CenterMoved;
 
@@ -26,6 +33,8 @@ namespace YMM43D.PreviewTool
         public event Action<int>? WeightChosen;
 
         public event Action? WeightsRebuilt;
+
+        public event Action<int>? BoneChosen;
 
         public EditSidebar()
         {
@@ -49,8 +58,13 @@ namespace YMM43D.PreviewTool
             get;
             set
             {
-                if (Set(ref field, value))
-                    RefreshCommands();
+                if (!Set(ref field, value))
+                    return;
+
+                RefreshCommands();
+
+                if (value >= 0 && !showing)
+                    BoneChosen?.Invoke(value);
             }
         } = -1;
 
@@ -100,9 +114,67 @@ namespace YMM43D.PreviewTool
 
         public ActionCommand DeselectMaterialCommand { get; }
 
-        public bool IsEditing { get; private set => Set(ref field, value, nameof(IsEditing), nameof(IsIdle)); }
+        public BoneFields Bone { get; } = new();
 
-        public bool IsIdle => !IsEditing;
+        public ItemFields Item { get; } = new();
+
+        public IReadOnlyList<SidebarPage> Pages { get; private set; } = [SidebarPage.Item];
+
+        public SidebarPage Page { get; private set; }
+
+        public bool ShowsItem => Page is SidebarPage.Item && Item.HasItem;
+
+        public bool ShowsBone => Page is SidebarPage.Bone && Bone.HasBone;
+
+        public bool ShowsMesh => Page is SidebarPage.Mesh;
+
+        public bool ShowsPaint => Page is SidebarPage.Paint;
+
+        public bool ShowsDeform => Page is SidebarPage.Deform;
+
+        public bool IsIdle => (Page is SidebarPage.Item && !Item.HasItem) || (Page is SidebarPage.Bone && !Bone.HasBone);
+
+        public string IdleText => Page is SidebarPage.Bone ? "ボーンを選ぶとパラメーターが表示されます" : "アイテムを選ぶとパラメーターが表示されます";
+
+        public void Choose(SidebarPage page)
+        {
+            chosen[Context] = page;
+            AnnouncePages();
+        }
+
+        private PreviewContext Context => IsEditing ? PreviewContext.Edit : IsPosing ? PreviewContext.Pose : PreviewContext.Object;
+
+        private IEnumerable<SidebarPage> Usable()
+        {
+            yield return SidebarPage.Item;
+
+            if (IsPosing)
+                yield return SidebarPage.Bone;
+
+            if (!IsEditing)
+                yield break;
+
+            yield return SidebarPage.Mesh;
+
+            if (HasMaterials || IsUv)
+                yield return SidebarPage.Paint;
+
+            if (HasShapeKeys || HasBones)
+                yield return SidebarPage.Deform;
+        }
+
+        private void AnnouncePages()
+        {
+            var wanted = chosen[Context];
+
+            Pages = [.. Usable()];
+            Page = Pages.Contains(wanted) ? wanted : IsEditing ? SidebarPage.Mesh : SidebarPage.Item;
+            Announce(nameof(ShowsItem), nameof(ShowsBone), nameof(ShowsMesh), nameof(ShowsPaint), nameof(ShowsDeform), nameof(IsIdle), nameof(IdleText));
+        }
+
+        public bool IsEditing { get; private set => Set(ref field, value); }
+
+        public bool IsPosing { get; private set => Set(ref field, value); }
 
         public AmountRedo? Redo { get; set => Set(ref field, value, nameof(Redo), nameof(HasRedo)); }
 
@@ -219,15 +291,10 @@ namespace YMM43D.PreviewTool
             }
         }
 
-        public void Show(bool editing, Vector3? chosenCenter, Vector3 cursorAt, float? reach, IReadOnlyList<string> materials, IReadOnlyList<string> keys, int activeKey, bool uv, Vector2? uvAt, IReadOnlyList<string> bones)
+        public void Show(bool editing, Vector3? chosenCenter, Vector3 cursorAt, float? reach, IReadOnlyList<string> materials, IReadOnlyList<string> keys, int activeKey, bool uv, Vector2? uvAt, IReadOnlyList<string> bones, int chosenBone)
         {
-            if (!bones.SequenceEqual(Bones))
-            {
-                var keep = BoneIndex;
-
-                Bones = bones;
-                BoneIndex = bones.Count == 0 ? -1 : Math.Clamp(keep, 0, bones.Count - 1);
-            }
+            if (uv && !IsUv)
+                chosen[PreviewContext.Edit] = SidebarPage.Paint;
 
             IsEditing = editing;
             IsUv = uv;
@@ -240,6 +307,11 @@ namespace YMM43D.PreviewTool
             }
 
             showing = true;
+
+            if (!bones.SequenceEqual(Bones))
+                Bones = bones;
+
+            BoneIndex = bones.Count == 0 ? -1 : Math.Clamp(chosenBone, 0, bones.Count - 1);
 
             if (!keys.SequenceEqual(ShapeKeys))
                 ShapeKeys = keys;
@@ -284,6 +356,13 @@ namespace YMM43D.PreviewTool
                 radius = Math.Round(shown, 1);
                 OnPropertyChanged(nameof(Radius));
             }
+        }
+
+        public void ShowBone(bool posing, PreviewBone? bone)
+        {
+            IsPosing = posing;
+            Bone.Show(bone);
+            AnnouncePages();
         }
 
         private void RefreshCommands()

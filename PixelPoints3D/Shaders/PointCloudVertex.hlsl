@@ -88,7 +88,7 @@ float3 SurfaceNormal(float3 cell)
     return dot(normal, normal) > 1e-12 ? normalize(normal) : -ViewForward;
 }
 
-PS_INPUT VSMain(VS_INPUT input)
+PS_INPUT main(VS_INPUT input)
 {
     PS_INPUT output;
 

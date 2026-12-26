@@ -24,7 +24,7 @@ namespace YMM43D.PreviewTool.Rendering
                 device => new RenderPipeline<GridConstants>(
                     device,
                     new GroundPlaneMesh(device),
-                    new ShaderMaterial(device, typeof(GridRenderer).Assembly, "Grid.hlsl")));
+                    new ShaderMaterial(device, typeof(GridRenderer).Assembly, "GridVertex", "GridPixel")));
         }
 
         public void Draw(in Render3DContext render, Vector3 cameraPosition)
@@ -39,6 +39,7 @@ namespace YMM43D.PreviewTool.Rendering
             {
                 Blend = BlendMode.Normal,
                 Culling = FaceCulling.None,
+                SkipDepthWrite = true,
             });
         }
 
