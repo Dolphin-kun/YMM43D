@@ -1,4 +1,3 @@
-using YMM43D.Commons;
 using YMM43D.PreviewTool.ViewModels;
 using YMM43D.PreviewTool.Views;
 using YukkuriMovieMaker.Plugin;
@@ -15,6 +14,6 @@ namespace YMM43D.PreviewTool
 
         public PluginDetailsAttribute Details => new() { AuthorName = "いるかぁぁ", ContentId = "nc504835" };
 
-        public IPluginUpdater? Updater { get; } = new Ymm4InfoPluginUpdater<Preview3DTool>(UpdateChecker.PostId);
+        public IPluginUpdater? Updater { get; } = new GitHubReleasesPluginUpdater<Preview3DTool>("Dolphin-kun", "YMM43D");
     }
 }
